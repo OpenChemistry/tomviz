@@ -123,6 +123,7 @@ protected:
 
 private:
   int restoreDraftDialog() const;
+  void setOffsets(const QVector<vtkVector2i>& offsets);
   QString dialogToFileName(QFileDialog*) const;
   void loadAlignError(QString) const;
 };

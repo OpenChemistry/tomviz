@@ -63,6 +63,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QSignalBlocker>
 #include <QSlider>
 #include <QSpinBox>
 #include <QTableWidget>
@@ -602,6 +603,28 @@ AlignWidget::AlignWidget(pipeline::TranslateAlignTransform* op,
   buttonLayout->addStretch();
   v->addLayout(buttonLayout);
 
+  // Stored shifts are offered, not applied: operators that already moved
+  // the images (XCOR, center of mass, ...) keep them too.
+  QHBoxLayout* offsetControls = new QHBoxLayout;
+  auto storedShifts =
+    pipeline::TranslateAlignTransform::offsetsFromAlignmentShifts(imageData);
+  if (!storedShifts.isEmpty()) {
+    auto* shiftsBtn = new QPushButton("Use Stored Shifts");
+    shiftsBtn->setToolTip("Set the offsets to the alignment shifts the "
+                          "reader stored with the data, rounded to whole "
+                          "pixels. Skip this if the images were already "
+                          "aligned.");
+    connect(shiftsBtn, &QPushButton::clicked, this,
+            [this, storedShifts]() { setOffsets(storedShifts); });
+    offsetControls->addWidget(shiftsBtn);
+  }
+  auto* zeroBtn = new QPushButton("Zero Offsets");
+  zeroBtn->setToolTip("Set the offset of every image to (0, 0)");
+  connect(zeroBtn, &QPushButton::clicked, this,
+          [this]() { setOffsets(QVector<vtkVector2i>()); });
+  offsetControls->addWidget(zeroBtn);
+  v->addLayout(offsetControls);
+
   m_offsetTable = new QTableWidget(this);
   m_offsetTable->verticalHeader()->setVisible(false);
   v->addWidget(m_offsetTable, 2);
@@ -616,19 +639,6 @@ AlignWidget::AlignWidget(pipeline::TranslateAlignTransform* op,
   } else {
     oldOffsets = m_operator->getAlignOffsets();
   }
-  // A new alignment starts from the shifts stored with the data, if any.
-  if (oldOffsets.isEmpty()) {
-    oldOffsets =
-      pipeline::TranslateAlignTransform::offsetsFromAlignmentShifts(imageData);
-    if (!oldOffsets.isEmpty()) {
-      auto* note = new QLabel("The offsets start from the alignment shifts "
-                              "stored with the data, rounded to whole "
-                              "pixels.");
-      note->setWordWrap(true);
-      v->insertWidget(v->indexOf(m_offsetTable), note);
-    }
-  }
-
   m_offsetTable->setRowCount(m_offsets.size());
   m_offsetTable->setColumnCount(showAngles ? 4 : 3);
   QTableWidgetItem* item = new QTableWidgetItem();
@@ -1033,13 +1043,28 @@ void AlignWidget::onLoadClicked()
     offsets[i][0] = offset[0].toInt();
     offsets[i][1] = offset[1].toInt();
   }
-  m_operator->setDraftAlignOffsets(offsets);
-  m_offsets = offsets;
+  setOffsets(offsets);
+}
 
+void AlignWidget::setOffsets(const QVector<vtkVector2i>& offsets)
+{
+  // Images without an offset in the list get (0, 0)
   for (int i = 0; i < m_offsets.size(); ++i) {
-    m_offsetTable->item(i, 1)->setText(QString::number(m_offsets[i][0]));
-    m_offsetTable->item(i, 2)->setText(QString::number(m_offsets[i][1]));
+    m_offsets[i] = i < offsets.size() ? offsets[i] : vtkVector2i(0, 0);
   }
+  if (m_operator) {
+    m_operator->setDraftAlignOffsets(m_offsets);
+  }
+  {
+    // One preview update below instead of one per edited cell
+    QSignalBlocker blocker(m_offsetTable);
+    for (int i = 0; i < m_offsets.size(); ++i) {
+      m_offsetTable->item(i, 1)->setText(QString::number(m_offsets[i][0]));
+      m_offsetTable->item(i, 2)->setText(QString::number(m_offsets[i][1]));
+    }
+  }
+  setSlice(m_currentSlice->value());
+  updateReference();
 }
 
 QString AlignWidget::dialogToFileName(QFileDialog* dialog) const
