@@ -2,13 +2,15 @@
 # This source file is part of the Tomviz project, https://tomviz.org/.
 # It is released under the 3-Clause BSD License, see "LICENSE".
 ###############################################################################
-"""Tests for DICOM, MRC and ZEISS I/O format implementations."""
+"""Tests for DICOM, MRC, ZEISS, DigitalMicrograph and Amira I/O format
+implementations."""
 
 from __future__ import annotations
 
 from collections.abc import Generator
 from pathlib import Path
 from unittest import mock
+import zlib
 
 import numpy as np
 import numpy.typing as npt
@@ -394,6 +396,29 @@ class TestZeiss:
         assert result.GetSpacing() == pytest.approx((2.5, 2.5, 2.5))
         assert _units(result) == ['um', 'um', 'um']
 
+    def test_zeiss_txrm_keeps_alignment_shifts(self) -> None:
+        frames = np.arange(3 * 2 * 4, dtype=np.uint16).reshape((3, 2, 4))
+        angles = np.array([-1.0, 0.0, 1.0], dtype=np.float32)
+        streams = _zeiss_streams(frames, 5, 0, angles)
+        streams['Alignment/X-Shifts'] = np.array(
+            [0.5, 1.5, -2.0], dtype='<f4').tobytes()
+        streams['Alignment/Y-Shifts'] = np.array(
+            [3.0, 0.0, 0.25], dtype='<f4').tobytes()
+        result = _read_zeiss(streams, 'a.txrm')
+
+        # (x, y) in the tilt series' axes: x runs down the image rows, so
+        # it takes the y-shift.
+        shifts = np_s.vtk_to_numpy(
+            result.GetFieldData().GetArray('alignment_shifts'))
+        np.testing.assert_allclose(
+            shifts, [[3.0, 0.5], [0.0, 1.5], [0.25, -2.0]])
+        # They are pixels of the 2 x 4 images (x runs down the 2 rows).
+        size = result.GetFieldData().GetArray('alignment_shifts_image_size')
+        assert [size.GetValue(0), size.GetValue(1)] == [2, 4]
+        # Kept, not applied.
+        np.testing.assert_array_equal(_vtk_get_array(result),
+                                      np.transpose(frames, (1, 2, 0)))
+
     def test_zeiss_txm_reads_volume(self) -> None:
         frames = np.random.default_rng(9).random((5, 3, 4)).astype(np.float32)
         angles = np.zeros(5, dtype=np.float32)
@@ -445,3 +470,355 @@ class TestZeiss:
         result = _read_zeiss(_zeiss_streams(frames, 3, 0, angles), 'a.txrm')
 
         assert result.GetNumberOfPoints() == 0
+
+# ---------------------------------------------------------------------------
+# Gatan DigitalMicrograph reader
+# ---------------------------------------------------------------------------
+
+class _FakeFileDM:
+    """Stands in for tomviz.io.dm.FileDM, returning a dataset as its
+    getDataset() does: the data in C order with one calibration per
+    axis."""
+
+    dataset: dict[str, object] | Exception = {}
+    numObjects = 2
+    thumbnail = True
+
+    def __init__(self, path: str, on_memory: bool = True) -> None:
+        pass
+
+    def __enter__(self) -> _FakeFileDM:
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        pass
+
+    def getDataset(self, index: int) -> dict[str, object]:
+        if isinstance(self.dataset, Exception):
+            raise self.dataset
+        return self.dataset
+
+
+def _read_dm(dataset: dict[str, object] | Exception,
+             num_objects: int = 2) -> vtkImageData:
+    from tomviz.io.formats.digitalmicrograph import DigitalMicrographReader
+
+    with mock.patch.object(_FakeFileDM, 'dataset', dataset), \
+            mock.patch.object(_FakeFileDM, 'numObjects', num_objects), \
+            mock.patch('tomviz.io.dm.FileDM', _FakeFileDM):
+        return DigitalMicrographReader().read('a.dm4')
+
+
+def test_dm_image_reads_with_calibration() -> None:
+    image = np.arange(12, dtype=np.uint16).reshape((3, 4))
+    result = _read_dm({
+        'data': image,
+        'pixelSize': [0.5, 0.25],
+        'pixelOrigin': [0.0, 0.0],
+        'pixelUnit': ['nm', 'nm'],
+    })
+
+    # x is the image column, y the image row (as VTK reads a TIFF).
+    result_arr = _vtk_get_array(result)
+    assert result_arr.dtype == np.uint16
+    np.testing.assert_array_equal(result_arr[:, :, 0], image.T)
+
+    assert result.GetSpacing() == pytest.approx((0.25, 0.5, 0.25))
+    assert _units(result) == ['nm', 'nm', 'nm']
+    assert _vtk_get_tilt_angles(result) is None
+
+
+def test_dm_stack_in_degrees_reads_as_tilt_series() -> None:
+    # As Gatan's tomography acquisition writes it: -90 to +90 degrees.
+    stack = np.arange(91 * 3 * 4, dtype=np.float32).reshape((91, 3, 4))
+    result = _read_dm({
+        'data': stack,
+        'pixelSize': [2.0, 0.018, 0.018],
+        'pixelOrigin': [45.0, 0.0, 0.0],
+        'pixelUnit': ['deg', '\u00b5m', '\u00b5m'],
+    })
+
+    np.testing.assert_array_equal(_vtk_get_array(result),
+                                  np.transpose(stack, (2, 1, 0)))
+
+    result_angles = _vtk_get_tilt_angles(result)
+    assert result_angles is not None
+    np.testing.assert_allclose(result_angles, np.arange(-90.0, 91.0, 2.0))
+
+    assert result.GetSpacing() == pytest.approx((0.018, 0.018, 0.018))
+    assert _units(result) == ['um', 'um', 'um']
+
+
+def test_dm_stack_calibrated_in_its_images_only() -> None:
+    # Stacks can carry a calibration for the images and none for the
+    # stack axis.
+    stack = np.zeros((3, 2, 4), dtype=np.uint8)
+    result = _read_dm({
+        'data': stack,
+        'pixelSize': [0.06, 0.06],
+        'pixelOrigin': [0.0, 0.0],
+        'pixelUnit': ['\u00b5m', '\u00b5m'],
+    })
+
+    assert result.GetDimensions() == (4, 2, 3)
+    assert result.GetSpacing() == pytest.approx((0.06, 0.06, 0.06))
+    assert _vtk_get_tilt_angles(result) is None
+
+
+def test_dm_uncalibrated_image_has_no_units() -> None:
+    result = _read_dm({
+        'data': np.zeros((3, 4), dtype=np.int16),
+        'pixelSize': [1.0, 1.0],
+        'pixelOrigin': [0.0, 0.0],
+        'pixelUnit': ['', ''],
+    })
+
+    assert result.GetSpacing() == (1.0, 1.0, 1.0)
+    assert result.GetFieldData().GetAbstractArray('units') is None
+
+
+def test_dm_complex_data_reads_nothing(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    result = _read_dm({
+        'data': np.zeros((3, 4), dtype=np.complex64),
+        'pixelSize': [1.0, 1.0],
+        'pixelOrigin': [0.0, 0.0],
+        'pixelUnit': ['', ''],
+    })
+
+    assert result.GetNumberOfPoints() == 0
+    assert 'complex64' in capsys.readouterr().out
+
+
+def test_dm_rgb_data_reads_nothing(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # As tomviz.io.dm raises it for DM data type 23.
+    error = OSError('Unsupported binary data type during conversion to '
+                    'numpy dtype. DM dataType == 23')
+    result = _read_dm(error)
+
+    assert result.GetNumberOfPoints() == 0
+    assert 'RGB or binary' in capsys.readouterr().out
+
+
+def test_dm_file_with_several_images_reads_the_first(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # A thumbnail and three images.
+    result = _read_dm({
+        'data': np.zeros((3, 4), dtype=np.uint8),
+        'pixelSize': [1.0, 1.0],
+        'pixelOrigin': [0.0, 0.0],
+        'pixelUnit': ['', ''],
+    }, num_objects=4)
+
+    assert result.GetDimensions() == (4, 3, 1)
+    assert 'has 3 images; opening the first' in capsys.readouterr().out
+
+# ---------------------------------------------------------------------------
+# Amira / Avizo reader
+# ---------------------------------------------------------------------------
+
+def _rle_encode(data: bytes) -> bytes:
+    """HxByteRLE: a count byte n, then n literal bytes if n > 127 (minus
+    128), else one byte repeated n times."""
+    out = bytearray()
+    literal = bytearray()
+
+    def flush() -> None:
+        if literal:
+            out.extend(bytes([128 + len(literal)]) + literal)
+            literal.clear()
+
+    i = 0
+    while i < len(data):
+        n = 1
+        while i + n < len(data) and data[i + n] == data[i] and n < 127:
+            n += 1
+        if n > 2:
+            flush()
+            out.extend(bytes([n, data[i]]))
+        else:
+            literal.extend(data[i:i + n])
+            if len(literal) >= 120:
+                flush()
+        i += n
+    flush()
+    return bytes(out)
+
+
+def _write_amira(
+    path: Path,
+    data: npt.NDArray[np.generic],
+    kind: str,
+    mode: str = 'BINARY-LITTLE-ENDIAN',
+    encoding: str | None = None,
+    bounding_box: str = '0 3 0 4 0 5',
+    coord_type: str = 'uniform',
+    first_line: str = '# AmiraMesh',
+) -> Path:
+    """An AmiraMesh file of the (x, y, z) array, written x fastest."""
+    nx, ny, nz = data.shape
+    values = np.transpose(data, (2, 1, 0)).ravel()
+    if mode == 'ASCII':
+        body = ' '.join(str(v) for v in values).encode() + b'\n'
+        section = '@1'
+    else:
+        order = '<' if mode == 'BINARY-LITTLE-ENDIAN' else '>'
+        body = values.astype(values.dtype.newbyteorder(order)).tobytes()
+        section = '@1'
+        if encoding == 'HxZip':
+            body = zlib.compress(body)
+        elif encoding == 'HxByteRLE':
+            body = _rle_encode(body)
+        if encoding:
+            section = f'@1({encoding},{len(body)})'
+    header = (f'{first_line} {mode} 2.1\n\n'
+              f'define Lattice {nx} {ny} {nz}\n\n'
+              'Parameters {\n'
+              f'    BoundingBox {bounding_box},\n'
+              f'    CoordType "{coord_type}"\n'
+              '}\n\n'
+              f'Lattice {{ {kind} Data }} {section}\n\n'
+              '# Data section follows\n@1\n')
+    path.write_bytes(header.encode() + body)
+    return path
+
+
+@pytest.mark.parametrize('mode,encoding', [
+    ('BINARY-LITTLE-ENDIAN', None),
+    ('BINARY', None),
+    ('BINARY-LITTLE-ENDIAN', 'HxZip'),
+    ('BINARY-LITTLE-ENDIAN', 'HxByteRLE'),
+    ('ASCII', None),
+])
+def test_amira_reads_uniform_lattice(tmp_path: Path, mode: str,
+                                     encoding: str | None) -> None:
+    from tomviz.io.formats.amira import AmiraReader
+
+    # A few long runs and some noise, so RLE has repeats and literals.
+    arr = np.zeros((4, 5, 6), dtype=np.uint16)
+    arr[1:3, 2:4, :] = np.arange(12, dtype=np.uint16).reshape((2, 2, 3)) \
+        .repeat(2, axis=2) * 300
+    path = _write_amira(tmp_path / 'a.am', arr, 'ushort', mode, encoding)
+    result = AmiraReader().read(str(path))
+
+    result_arr = _vtk_get_array(result)
+    assert result_arr.dtype == np.uint16
+    np.testing.assert_array_equal(result_arr, arr)
+    # The bounding box spans the voxel centres.
+    assert result.GetOrigin() == pytest.approx((0.0, 0.0, 0.0))
+    assert result.GetSpacing() == pytest.approx((1.0, 1.0, 1.0))
+
+
+def test_amira_float_volume_with_offset_box(tmp_path: Path) -> None:
+    from tomviz.io.formats.amira import AmiraReader
+
+    arr = np.random.default_rng(3).random((3, 4, 2)).astype(np.float32)
+    path = _write_amira(tmp_path / 'a.am', arr, 'float',
+                        bounding_box='-1 0 0 1.5 10 12',
+                        first_line='# Avizo')
+    result = AmiraReader().read(str(path))
+
+    np.testing.assert_array_equal(_vtk_get_array(result), arr)
+    assert result.GetOrigin() == pytest.approx((-1.0, 0.0, 10.0))
+    assert result.GetSpacing() == pytest.approx((0.5, 0.5, 2.0))
+
+
+def test_amira_single_slice_takes_box_size_as_spacing(
+        tmp_path: Path) -> None:
+    from tomviz.io.formats.amira import AmiraReader
+
+    arr = np.ones((2, 2, 1), dtype=np.uint8)
+    path = _write_amira(tmp_path / 'a.am', arr, 'byte',
+                        bounding_box='0 0.5 0 0.5 0 2')
+    result = AmiraReader().read(str(path))
+    assert result.GetSpacing() == pytest.approx((0.5, 0.5, 2.0))
+
+
+@pytest.mark.parametrize('kind,coord_type,message', [
+    ('float[3]', 'uniform', 'not a scalar field'),
+    ('float', 'rectilinear', 'not uniform'),
+])
+def test_amira_refuses_what_tomviz_cannot_show(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str], kind: str,
+        coord_type: str, message: str) -> None:
+    from tomviz.io.formats.amira import AmiraReader
+
+    arr = np.zeros((2, 2, 2), dtype=np.float32)
+    path = _write_amira(tmp_path / 'a.am', arr, kind, coord_type=coord_type)
+    assert AmiraReader().read(str(path)).GetNumberOfPoints() == 0
+    assert message in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('encoding', [None, 'HxZip', 'HxByteRLE'])
+def test_amira_refuses_truncated_data(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str],
+        encoding: str | None) -> None:
+    from tomviz.io.formats.amira import AmiraReader
+
+    arr = np.arange(64, dtype=np.uint8).reshape((4, 4, 4))
+    path = _write_amira(tmp_path / 'a.am', arr, 'byte', encoding=encoding)
+    path.write_bytes(path.read_bytes()[:-10])
+    assert AmiraReader().read(str(path)).GetNumberOfPoints() == 0
+    assert 'damaged or shorter' in capsys.readouterr().out
+
+
+def test_amira_header_as_nat_writes_it(tmp_path: Path) -> None:
+    # natverse's writer puts "=" before @1 and no "# Data section follows";
+    # extra spaces are allowed, and a 2D lattice is one slice.
+    from tomviz.io.formats.amira import AmiraReader
+
+    path = tmp_path / 'a.am'
+    path.write_bytes(
+        b'# AmiraMesh BINARY-LITTLE-ENDIAN 2.1\n'
+        b'define Lattice  3   2\n'
+        b'Parameters {\n'
+        b'    Sub {\n        BoundingBox 9 9 9 9 9 9\n    }\n'
+        b'    BoundingBox 0 2 0 1 0 0,\n'
+        b'    CoordType "uniform"\n}\n'
+        b'Lattice { float ScalarField } = @1\n'
+        b'@1\n' + np.arange(6, dtype='<f4').tobytes())
+    result = AmiraReader().read(str(path))
+
+    assert result.GetDimensions() == (3, 2, 1)
+    np.testing.assert_array_equal(_vtk_get_array(result)[:, :, 0],
+                                  [[0, 3], [1, 4], [2, 5]])
+    # The top-level BoundingBox, not the nested one.
+    assert result.GetOrigin() == pytest.approx((0.0, 0.0, 0.0))
+    assert result.GetSpacing() == pytest.approx((1.0, 1.0, 1.0))
+
+
+def test_amira_byte_rle_by_hand(tmp_path: Path) -> None:
+    # Bytes 5 5 5 200 201 202 0 0 as HxByteRLE: 3 x 5, then 3 literal
+    # bytes (0x80 + 3), then 2 x 0. Byte data is unsigned.
+    from tomviz.io.formats.amira import AmiraReader
+
+    rle = bytes([3, 5, 0x83, 200, 201, 202, 2, 0])
+    path = tmp_path / 'a.am'
+    path.write_bytes(
+        b'# AmiraMesh 3D BINARY 2.0\n'
+        b'define Lattice 2 2 2\n'
+        b'Parameters {\n    CoordType "uniform"\n}\n'
+        b'Lattice { byte Labels } @1(HxByteRLE,8)\n'
+        b'# Data section follows\n'
+        b'@1\n' + rle)
+    result_arr = _vtk_get_array(AmiraReader().read(str(path)))
+
+    assert result_arr.dtype == np.uint8
+    np.testing.assert_array_equal(
+        np.transpose(result_arr, (2, 1, 0)).ravel(),
+        [5, 5, 5, 200, 201, 202, 0, 0])
+
+
+def test_amira_long_volume(tmp_path: Path) -> None:
+    from tomviz.io.formats.amira import AmiraReader
+
+    # Big endian 64-bit integers. (This file's VTK helper stores them as
+    # float32, so the values stay below 2**24.)
+    arr = (np.arange(24, dtype=np.int64) * 1000 - 5000).reshape((2, 3, 4))
+    path = _write_amira(tmp_path / 'a.am', arr, 'long', 'BINARY')
+    result_arr = _vtk_get_array(AmiraReader().read(str(path)))
+    np.testing.assert_array_equal(result_arr, arr)

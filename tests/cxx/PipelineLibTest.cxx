@@ -52,6 +52,7 @@
 #include "sources/SphereSource.h"
 #include "sources/ReaderSourceNode.h"
 #include "transforms/ThresholdTransform.h"
+#include "transforms/TranslateAlignTransform.h"
 #include "transforms/LegacyPythonTransform.h"
 #include "AutoExecuteController.h"
 #include "ExternalNodeExecutor.h"
@@ -79,6 +80,7 @@
 #include <QTextStream>
 
 #include <atomic>
+#include <cmath>
 #include <cstring>
 
 #include <h5cpp/h5readwrite.h>
@@ -92,8 +94,10 @@
 #include <vector>
 
 #include <vtkDoubleArray.h>
+#include <vtkFieldData.h>
 #include <vtkFloatArray.h>
 #include <vtkImageData.h>
+#include <vtkIntArray.h>
 #include <vtkMolecule.h>
 #include <vtkOutputWindow.h>
 #include <vtkPointData.h>
@@ -1244,6 +1248,144 @@ TEST_F(PipelineLibTest, ThresholdTransformBinaryMask)
   EXPECT_EQ(range[1], 1.0);
 }
 
+// --- TranslateAlignTransform tests ---
+
+namespace {
+
+// A tilt series of nz images, nx by ny, holding its voxel index, with
+// per-image "alignment_shifts" in pixels of nx by ny images (as the ZEISS
+// reader stores them).
+vtkSmartPointer<vtkImageData> makeShiftedSeries(
+  int nx, int ny, int nz, const QVector<vtkVector2d>& shifts,
+  int components = 2)
+{
+  auto image = vtkSmartPointer<vtkImageData>::New();
+  image->SetDimensions(nx, ny, nz);
+  vtkNew<vtkFloatArray> array;
+  array->SetName("scalars");
+  array->SetNumberOfTuples(nx * ny * nz);
+  for (vtkIdType i = 0; i < nx * ny * nz; ++i) {
+    array->SetValue(i, static_cast<float>(i + 1));
+  }
+  image->GetPointData()->SetScalars(array);
+  vtkNew<vtkDoubleArray> shiftArray;
+  shiftArray->SetName("alignment_shifts");
+  shiftArray->SetNumberOfComponents(components);
+  shiftArray->SetNumberOfTuples(shifts.size());
+  for (int i = 0; i < shifts.size(); ++i) {
+    for (int c = 0; c < components; ++c) {
+      shiftArray->SetComponent(i, c, shifts[i][c % 2]);
+    }
+  }
+  image->GetFieldData()->AddArray(shiftArray);
+  vtkNew<vtkIntArray> size;
+  size->SetName("alignment_shifts_image_size");
+  size->SetNumberOfValues(2);
+  size->SetValue(0, nx);
+  size->SetValue(1, ny);
+  image->GetFieldData()->AddArray(size);
+  return image;
+}
+
+} // namespace
+
+// Stored alignment shifts become whole-pixel offsets, one per image; with
+// a pair missing, or none stored, there are no offsets.
+TEST_F(PipelineLibTest, TranslateAlignOffsetsFromAlignmentShifts)
+{
+  auto image = makeShiftedSeries(
+    4, 3, 3,
+    { vtkVector2d(2.6, -1.6), vtkVector2d(0.0, 0.0), vtkVector2d(-3.2, 1.0) });
+  auto offsets = TranslateAlignTransform::offsetsFromAlignmentShifts(image);
+  ASSERT_EQ(offsets.size(), 3);
+  EXPECT_EQ(offsets[0], vtkVector2i(3, -2));
+  EXPECT_EQ(offsets[1], vtkVector2i(0, 0));
+  EXPECT_EQ(offsets[2], vtkVector2i(-3, 1));
+
+  auto tooFew =
+    makeShiftedSeries(4, 3, 3, { vtkVector2d(1, 1), vtkVector2d(1, 1) });
+  EXPECT_TRUE(
+    TranslateAlignTransform::offsetsFromAlignmentShifts(tooFew).isEmpty());
+  auto tooMany = makeShiftedSeries(
+    4, 3, 2, { vtkVector2d(1, 1), vtkVector2d(1, 1), vtkVector2d(1, 1) });
+  EXPECT_TRUE(
+    TranslateAlignTransform::offsetsFromAlignmentShifts(tooMany).isEmpty());
+  auto threeComponents =
+    makeShiftedSeries(4, 3, 2, { vtkVector2d(1, 1), vtkVector2d(1, 1) }, 3);
+  EXPECT_TRUE(
+    TranslateAlignTransform::offsetsFromAlignmentShifts(threeComponents)
+      .isEmpty());
+  auto notFinite = makeShiftedSeries(
+    4, 3, 2, { vtkVector2d(1, 1), vtkVector2d(std::nan(""), 1) });
+  EXPECT_TRUE(
+    TranslateAlignTransform::offsetsFromAlignmentShifts(notFinite).isEmpty());
+
+  // Binned (or cropped) images are no longer the size the shifts are in
+  // pixels of.
+  auto binned =
+    makeShiftedSeries(4, 3, 2, { vtkVector2d(2, 2), vtkVector2d(2, 2) });
+  binned->SetDimensions(2, 3, 2);
+  EXPECT_TRUE(
+    TranslateAlignTransform::offsetsFromAlignmentShifts(binned).isEmpty());
+
+  image->GetFieldData()->RemoveArray("alignment_shifts");
+  EXPECT_TRUE(
+    TranslateAlignTransform::offsetsFromAlignmentShifts(image).isEmpty());
+  EXPECT_TRUE(
+    TranslateAlignTransform::offsetsFromAlignmentShifts(nullptr).isEmpty());
+}
+
+// Applied by the transform, a shift of (+1, 0) moves an image's content
+// one pixel up in x and a shift of (0, +1) one pixel up in y, the
+// direction the ZEISS reader stores them in.
+TEST_F(PipelineLibTest, TranslateAlignAppliesAlignmentShifts)
+{
+  struct OpenTranslateAlign : TranslateAlignTransform
+  {
+    using TranslateAlignTransform::transform;
+  };
+  const int nx = 4, ny = 3;
+  auto image = makeShiftedSeries(
+    nx, ny, 2, { vtkVector2d(1.0, 0.0), vtkVector2d(0.0, 1.0) });
+  OpenTranslateAlign align;
+  align.setAlignOffsets(
+    TranslateAlignTransform::offsetsFromAlignmentShifts(image));
+
+  QMap<QString, PortData> inputs;
+  inputs["volume"] = PortData(std::any(std::make_shared<VolumeData>(image)),
+                              PortType::ImageData);
+  auto outputs = align.transform(inputs);
+  auto out = outputs["output"].value<VolumeDataPtr>();
+  ASSERT_TRUE(out && out->isValid());
+  auto* in = static_cast<float*>(image->GetScalarPointer());
+  auto* res = static_cast<float*>(out->imageData()->GetScalarPointer());
+  auto at = [&](float* p, int x, int y, int z) {
+    return p[x + nx * (y + ny * z)];
+  };
+
+  for (int y = 0; y < ny; ++y) {
+    EXPECT_EQ(at(res, 0, y, 0), 0.0f);
+    for (int x = 1; x < nx; ++x) {
+      EXPECT_EQ(at(res, x, y, 0), at(in, x - 1, y, 0));
+    }
+  }
+  for (int x = 0; x < nx; ++x) {
+    EXPECT_EQ(at(res, x, 0, 1), 0.0f);
+    for (int y = 1; y < ny; ++y) {
+      EXPECT_EQ(at(res, x, y, 1), at(in, x, y - 1, 1));
+    }
+  }
+
+  // The aligned output no longer carries the shifts, so a further
+  // alignment does not apply them again.
+  auto* outFields = out->imageData()->GetFieldData();
+  EXPECT_FALSE(outFields->HasArray("alignment_shifts"));
+  EXPECT_FALSE(outFields->HasArray("alignment_shifts_image_size"));
+  EXPECT_TRUE(
+    TranslateAlignTransform::offsetsFromAlignmentShifts(out->imageData())
+      .isEmpty());
+}
+
 // --- VolumeStatsSink tests ---
 
 TEST_F(PipelineLibTest, VolumeStatsSinkComputesStats)
@@ -1270,6 +1412,90 @@ TEST_F(PipelineLibTest, VolumeStatsSinkComputesStats)
 }
 
 // --- End-to-end: SphereSource → ThresholdTransform → VolumeStatsSink ---
+
+// --- TranslateAlignTransform tests ---
+
+// Offsets come from the alignment widget or a state file, and need not
+// match the data: the data upstream may have gained or lost slices since.
+// Each slice with an offset is moved by it, a slice without one is left
+// in place, and offsets beyond the last slice are ignored.
+TEST_F(PipelineLibTest, TranslateAlignOffsetCountDiffersFromSlices)
+{
+  struct OpenTranslateAlign : TranslateAlignTransform
+  {
+    using TranslateAlignTransform::transform;
+  };
+  const int nx = 4, ny = 3, nz = 3;
+  auto image = vtkSmartPointer<vtkImageData>::New();
+  image->SetDimensions(nx, ny, nz);
+  vtkNew<vtkFloatArray> array;
+  array->SetName("scalars");
+  array->SetNumberOfTuples(nx * ny * nz);
+  for (vtkIdType i = 0; i < nx * ny * nz; ++i) {
+    array->SetValue(i, static_cast<float>(i + 1));
+  }
+  image->GetPointData()->SetScalars(array);
+  auto* in = static_cast<float*>(image->GetScalarPointer());
+  auto at = [&](const float* p, int x, int y, int z) {
+    return p[x + nx * (y + ny * z)];
+  };
+
+  auto run = [&](const QVector<vtkVector2i>& offsets) {
+    OpenTranslateAlign align;
+    align.setAlignOffsets(offsets);
+    QMap<QString, PortData> inputs;
+    inputs["volume"] = PortData(
+      std::any(std::make_shared<VolumeData>(image)), PortType::ImageData);
+    auto out = align.transform(inputs)["output"].value<VolumeDataPtr>();
+    EXPECT_TRUE(out && out->isValid());
+    return out;
+  };
+  // Slice 0 moved one pixel up in x, slice 1 one pixel up in y
+  auto expectFirstTwoMoved = [&](const float* res) {
+    for (int y = 0; y < ny; ++y) {
+      EXPECT_EQ(at(res, 0, y, 0), 0.0f);
+      for (int x = 1; x < nx; ++x) {
+        EXPECT_EQ(at(res, x, y, 0), at(in, x - 1, y, 0));
+      }
+    }
+    for (int x = 0; x < nx; ++x) {
+      EXPECT_EQ(at(res, x, 0, 1), 0.0f);
+      for (int y = 1; y < ny; ++y) {
+        EXPECT_EQ(at(res, x, y, 1), at(in, x, y - 1, 1));
+      }
+    }
+  };
+  auto expectSliceUnchanged = [&](const float* res, int z) {
+    for (int y = 0; y < ny; ++y) {
+      for (int x = 0; x < nx; ++x) {
+        EXPECT_EQ(at(res, x, y, z), at(in, x, y, z));
+      }
+    }
+  };
+
+  // Fewer offsets than slices: the last slice has none
+  auto fewer = run({ vtkVector2i(1, 0), vtkVector2i(0, 1) });
+  ASSERT_TRUE(fewer);
+  auto* res = static_cast<float*>(fewer->imageData()->GetScalarPointer());
+  expectFirstTwoMoved(res);
+  expectSliceUnchanged(res, 2);
+
+  // More offsets than slices: the extra ones are ignored
+  auto more = run({ vtkVector2i(1, 0), vtkVector2i(0, 1), vtkVector2i(0, 0),
+                    vtkVector2i(2, 2) });
+  ASSERT_TRUE(more);
+  res = static_cast<float*>(more->imageData()->GetScalarPointer());
+  expectFirstTwoMoved(res);
+  expectSliceUnchanged(res, 2);
+
+  // No offsets at all: nothing moves
+  auto none = run({});
+  ASSERT_TRUE(none);
+  res = static_cast<float*>(none->imageData()->GetScalarPointer());
+  for (int z = 0; z < nz; ++z) {
+    expectSliceUnchanged(res, z);
+  }
+}
 
 TEST_F(PipelineLibTest, EndToEndSphereThresholdStats)
 {
@@ -5688,6 +5914,85 @@ TEST_F(PipelineLibTest, SaveDataWritesEveryArrayIntoOneEmd)
   EXPECT_EQ(readBack->GetPointData()->GetNumberOfArrays(), 2);
   EXPECT_NE(readBack->GetPointData()->GetArray("A"), nullptr);
   EXPECT_NE(readBack->GetPointData()->GetArray("B"), nullptr);
+}
+
+// Save Data writes a volume's length units into the EMD file and reading
+// the file gives them back. A volume without units keeps Tomviz's default
+// label "[n_m]", which reads back as no units, as before.
+TEST_F(PipelineLibTest, SaveDataEmdKeepsLengthUnits)
+{
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+
+  auto makeVolume = [](const QString& units, bool tiltSeries) {
+    vtkNew<vtkImageData> image;
+    image->SetDimensions(4, 3, 2);
+    image->SetSpacing(0.5, 0.5, 0.5);
+    vtkNew<vtkFloatArray> array;
+    array->SetName("scalars");
+    array->SetNumberOfTuples(4 * 3 * 2);
+    array->FillValue(1.0f);
+    image->GetPointData()->SetScalars(array);
+    auto volume = std::make_shared<VolumeData>(image.Get());
+    volume->setUnits(units);
+    if (tiltSeries) {
+      volume->setTiltAngles({ -30.0, 30.0 });
+    }
+    return volume;
+  };
+  auto save = [&](const VolumeDataPtr& volume, const QString& name) {
+    QString path = dir.filePath(name);
+    EXPECT_TRUE(tomviz::PortDataWriter::write(
+      PortData(std::any(volume), PortType::ImageData), {}, path));
+    return path;
+  };
+  auto attribute = [](const QString& path, const std::string& dim) {
+    h5::H5ReadWrite reader(path.toStdString(),
+                           h5::H5ReadWrite::OpenMode::ReadOnly);
+    return reader.attribute<std::string>("/data/tomography/" + dim,
+                                         "units");
+  };
+  auto readUnits = [](const QString& path) {
+    vtkNew<vtkImageData> image;
+    EXPECT_TRUE(tomviz::EmdFormat::read(path.toStdString(), image));
+    return VolumeData(image.Get()).units();
+  };
+
+  // A volume in millimetres: every axis says so, and it reads back.
+  auto mm = save(makeVolume("mm", false), "mm.emd");
+  EXPECT_EQ(attribute(mm, "dim1"), "mm");
+  EXPECT_EQ(attribute(mm, "dim2"), "mm");
+  EXPECT_EQ(attribute(mm, "dim3"), "mm");
+  EXPECT_EQ(readUnits(mm), QString("mm"));
+
+  // A tilt series: angles stay in degrees, the image axes get the units
+  // (micrometres, as UTF-8).
+  const QString micrometres = QString::fromUtf8("\xc2\xb5m");
+  auto tilts = save(makeVolume(micrometres, true), "tilts.emd");
+  EXPECT_EQ(attribute(tilts, "dim1"), "[deg]");
+  EXPECT_EQ(attribute(tilts, "dim2"), micrometres.toStdString());
+  EXPECT_EQ(attribute(tilts, "dim3"), micrometres.toStdString());
+  EXPECT_EQ(readUnits(tilts), micrometres);
+
+  // Units cleared after reading a file in mm: the file says no units,
+  // not the stale mm the reader left on the image.
+  {
+    vtkNew<vtkImageData> image;
+    ASSERT_TRUE(tomviz::EmdFormat::read(mm.toStdString(), image));
+    auto cleared = std::make_shared<VolumeData>(image.Get());
+    ASSERT_EQ(cleared->units(), QString("mm"));
+    cleared->setUnits(QString());
+    auto path = save(cleared, "cleared.emd");
+    EXPECT_EQ(attribute(path, "dim2"), "[n_m]");
+    EXPECT_TRUE(readUnits(path).isEmpty());
+  }
+
+  // No units: the default label as before, and no units when read back.
+  auto none = save(makeVolume(QString(), false), "none.emd");
+  EXPECT_EQ(attribute(none, "dim1"), "[n_m]");
+  EXPECT_EQ(attribute(none, "dim2"), "[n_m]");
+  EXPECT_EQ(attribute(none, "dim3"), "[n_m]");
+  EXPECT_TRUE(readUnits(none).isEmpty());
 }
 
 TEST_F(PipelineLibTest, SaveDataSplitsArraysForSingleArrayFormats)
