@@ -736,6 +736,8 @@ MainWindow::MainWindow(QWidget* parent, Qt::WindowFlags flags)
   preprocessingMenu->addSeparator();
   QAction* flatDarkCorrectionAction =
     preprocessingMenu->addAction("Flat/Dark Field Correction");
+  QAction* phaseRetrievalAction =
+    preprocessingMenu->addAction("Phase Retrieval (Paganin)");
 
   // === Alignment submenu ===
   QMenu* alignmentMenu = m_ui->menuTomography->addMenu("Alignment");
@@ -831,6 +833,10 @@ MainWindow::MainWindow(QWidget* parent, Qt::WindowFlags flags)
                                  "Flat/Dark Field Correction",
                                  readInPythonScript("FlatDarkCorrection"),
                                  readInJSONDescription("FlatDarkCorrection"));
+  new AddPythonTransformReaction(
+    phaseRetrievalAction, "Phase Retrieval (Paganin)",
+    readInPythonScript("PhaseRetrievalPaganin"),
+    readInJSONDescription("PhaseRetrievalPaganin"));
   new AddPythonTransformReaction(
     rotateAlignAction, "Tilt Axis Alignment (manual)",
     readInPythonScript("RotationAlign"),

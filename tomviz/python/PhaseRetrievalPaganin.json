@@ -1,0 +1,80 @@
+{
+  "name": "PhaseRetrievalPaganin",
+  "label": "Phase Retrieval (Paganin)",
+  "description": "Single-distance phase retrieval (Paganin et al., J. Microsc. 206, 33, 2002) for propagation-based phase-contrast projections of one material. It removes the bright and dark fringes at edges and raises the contrast of weakly absorbing samples. Apply it after flat/dark correction and before reconstruction; the result is the projected attenuation (line integrals) or the filtered transmission. The input must be finite: remove dead pixels first.",
+  "externalCompatible": true,
+  "parameters": [
+    {
+      "name": "input_type",
+      "label": "Input",
+      "description": "Flat- and dark-corrected transmission (I/I0, about 1 in air), or line integrals (-ln of it).",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Transmission (I/I0)": "transmission"
+        },
+        {
+          "Line Integrals (-ln)": "line_integrals"
+        }
+      ]
+    },
+    {
+      "name": "pixel_size",
+      "label": "Pixel Size (um)",
+      "description": "Pixel size at the sample (for a cone beam, the detector pixel divided by the magnification), in micrometers.",
+      "type": "double",
+      "default": 1.0,
+      "minimum": 0.0001,
+      "maximum": 1000000.0,
+      "precision": 4
+    },
+    {
+      "name": "distance",
+      "label": "Propagation Distance (m)",
+      "description": "Sample to detector distance, in meters, for a parallel beam. For a cone beam, the effective distance R1 R2 / (R1 + R2), with R1 from source to sample and R2 from sample to detector.",
+      "type": "double",
+      "default": 0.1,
+      "minimum": 0.0,
+      "maximum": 1000.0,
+      "precision": 4
+    },
+    {
+      "name": "energy",
+      "label": "Energy (keV)",
+      "description": "X-ray photon energy, in keV (monochromatic).",
+      "type": "double",
+      "default": 20.0,
+      "minimum": 0.01,
+      "maximum": 10000.0,
+      "precision": 3
+    },
+    {
+      "name": "delta_beta",
+      "label": "delta / beta",
+      "description": "Ratio of the real to the imaginary refractive index decrement of the material. Larger values smooth more; a few hundred to a few thousand for light materials at hard X-ray energies.",
+      "type": "double",
+      "default": 1000.0,
+      "minimum": 1e-06,
+      "maximum": 1000000000.0,
+      "precision": 2
+    },
+    {
+      "name": "output_type",
+      "label": "Output",
+      "description": "Line integrals (the projected attenuation, -ln of the filtered transmission), which reconstruction expects, or the filtered transmission.",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Line Integrals (-ln)": "line_integrals"
+        },
+        {
+          "Transmission (I/I0)": "transmission"
+        }
+      ]
+    }
+  ],
+  "inputType": "TiltSeries",
+  "outputType": "TiltSeries"
+}
