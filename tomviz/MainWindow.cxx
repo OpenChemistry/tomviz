@@ -733,6 +733,9 @@ MainWindow::MainWindow(QWidget* parent, Qt::WindowFlags flags)
     preprocessingMenu->addAction("2D Gradient Magnitude");
   QAction* ctfCorrectAction =
     preprocessingMenu->addAction("CTF Correction");
+  preprocessingMenu->addSeparator();
+  QAction* flatDarkCorrectionAction =
+    preprocessingMenu->addAction("Flat/Dark Field Correction");
 
   // === Alignment submenu ===
   QMenu* alignmentMenu = m_ui->menuTomography->addMenu("Alignment");
@@ -824,6 +827,10 @@ MainWindow::MainWindow(QWidget* parent, Qt::WindowFlags flags)
   new AddPythonTransformReaction(ctfCorrectAction, "CTF Correction",
                                  readInPythonScript("ctf_correct"),
                                  readInJSONDescription("ctf_correct"));
+  new AddPythonTransformReaction(flatDarkCorrectionAction,
+                                 "Flat/Dark Field Correction",
+                                 readInPythonScript("FlatDarkCorrection"),
+                                 readInJSONDescription("FlatDarkCorrection"));
   new AddPythonTransformReaction(
     rotateAlignAction, "Tilt Axis Alignment (manual)",
     readInPythonScript("RotationAlign"),

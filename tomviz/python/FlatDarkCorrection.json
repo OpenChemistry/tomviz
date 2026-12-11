@@ -1,0 +1,41 @@
+{
+  "name": "FlatDarkCorrection",
+  "label": "Flat/Dark Field Correction",
+  "description": "Correct raw X-ray projections with flat-field (open beam) and dark-field (beam off) images: T = (I - dark) / (flat - dark). The flat and dark inputs are separate datasets, each a single image or a stack of images, which is averaged. With 'Convert to Line Integrals' on, the result is -ln(T), which is what reconstruction expects; off, it is T as computed, so noise can take it below 0 or above 1. The result is 32-bit floating point. Pixels where the flat is not above the dark are treated as dead and come out as no attenuation; Remove Bad Pixels can fill them in afterwards.",
+  "externalCompatible": true,
+  "parameters": [
+    {
+      "name": "flat",
+      "label": "Flat Field",
+      "description": "Open-beam image, or a stack of them along z, with the same detector size as the projections.",
+      "type": "dataset"
+    },
+    {
+      "name": "dark",
+      "label": "Dark Field",
+      "description": "Beam-off image, or a stack of them along z, with the same detector size as the projections.",
+      "type": "dataset"
+    },
+    {
+      "name": "line_integrals",
+      "label": "Convert to Line Integrals (-log)",
+      "description": "Output -ln(T) instead of the transmission T.",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "name": "min_transmission",
+      "label": "Minimum Transmission",
+      "description": "Transmission is clipped to at least this before the log, so photon-starved pixels give large finite values (at most -ln of this) instead of infinity.",
+      "type": "double",
+      "default": 1e-6,
+      "minimum": 1e-8,
+      "maximum": 1.0,
+      "precision": 8,
+      "visible_if": "line_integrals == true",
+      "step": 1e-4
+    }
+  ],
+  "inputType": "TiltSeries",
+  "outputType": "TiltSeries"
+}
