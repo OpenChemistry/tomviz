@@ -5699,6 +5699,31 @@ TEST_F(PipelineLibTest, VisibleIfHidesLabelsOfEveryParameterType)
   EXPECT_FALSE(centersFile->isHidden());
 }
 
+// Path and text fields prefer 500 pixels, so a dialog opens wide enough
+// for a path, but may shrink: a fixed minimum forced a horizontal scroll
+// bar on the whole form in a narrow panel.
+TEST_F(PipelineLibTest, TextFieldsShrinkInNarrowPanels)
+{
+  ParameterInterfaceBuilder builder;
+  builder.setJSONDescription(QString(R"({"parameters": [
+    {"name": "table", "label": "Table", "type": "file", "default": ""},
+    {"name": "note", "label": "Note", "type": "string", "default": ""}
+  ]})"));
+  QWidget parent;
+  auto* form = builder.buildWidget(&parent);
+  ASSERT_NE(form, nullptr);
+  auto* table = parent.findChild<QWidget*>("table");
+  auto* note = parent.findChild<QWidget*>("note");
+  ASSERT_NE(table, nullptr);
+  ASSERT_NE(note, nullptr);
+
+  EXPECT_GE(table->sizeHint().width(), 500);
+  EXPECT_GE(note->sizeHint().width(), 500);
+  EXPECT_EQ(table->minimumWidth(), 0);
+  EXPECT_EQ(note->minimumWidth(), 0);
+  EXPECT_LT(form->minimumSizeHint().width(), 400);
+}
+
 // A parameter's "description" is the tooltip of its label and its field,
 // also over the controls inside a field; without one there is none.
 TEST_F(PipelineLibTest, ParameterDescriptionsAreToolTips)
