@@ -118,6 +118,12 @@ vtkChartHistogram::~vtkChartHistogram()
 
 bool vtkChartHistogram::MouseDoubleClickEvent(const vtkContextMouseEvent& m)
 {
+  // A left double click places the contour; a middle click removes an
+  // opacity point and should not also move the contour
+  if (m.GetButton() != vtkContextMouseEvent::LEFT_BUTTON) {
+    return false;
+  }
+
   // Determine the location of the click, and emit something we can listen to!
   vtkPlotBar* histo = nullptr;
   if (this->GetNumberOfPlots() > 0) {
