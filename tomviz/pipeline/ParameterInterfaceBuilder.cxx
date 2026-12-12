@@ -507,6 +507,39 @@ void addStringWidget(QGridLayout* layout, int row, QJsonObject& pathNode)
   }
 }
 
+// Resolve which input port a parameter draws from. JSON's "input"
+// field selects by port name; missing/unmatched falls back to the
+// first entry (typically the primary volume input).
+const PortScalars* resolveInputPort(const QJsonObject& parameterNode,
+                                    const QList<PortScalars>& portScalars)
+{
+  QString inputName = parameterNode.value("input").toString();
+  if (!inputName.isEmpty()) {
+    for (const auto& ps : portScalars) {
+      if (ps.portName == inputName) {
+        return &ps;
+      }
+    }
+  }
+  return portScalars.isEmpty() ? nullptr : &portScalars.first();
+}
+
+// The value of a "data-default" ("num-voxels-x", "-y" or "-z": the
+// input's size along that axis), or an undefined value when the input
+// or its size is not known.
+QJsonValue dataDefaultValue(const QJsonObject& parameterNode,
+                            const QList<PortScalars>& portScalars)
+{
+  static const QStringList axes = { "num-voxels-x", "num-voxels-y",
+                                    "num-voxels-z" };
+  int axis = axes.indexOf(parameterNode.value("data-default").toString());
+  const PortScalars* port = resolveInputPort(parameterNode, portScalars);
+  if (axis < 0 || !port || port->dimensions[axis] <= 0) {
+    return QJsonValue(QJsonValue::Undefined);
+  }
+  return QJsonValue(port->dimensions[axis]);
+}
+
 void addSelectScalarsWidget(QGridLayout* layout, int row,
                             QJsonObject& parameterNode,
                             const QList<PortScalars>& portScalars)
@@ -523,22 +556,7 @@ void addSelectScalarsWidget(QGridLayout* layout, int row,
 
   QString name = nameValue.toString();
 
-  // Resolve which input port this parameter draws from. JSON's "input"
-  // field selects by port name; missing/unmatched falls back to the
-  // first entry (typically the primary volume input).
-  QString inputName = parameterNode.value("input").toString();
-  const PortScalars* resolved = nullptr;
-  if (!inputName.isEmpty()) {
-    for (const auto& ps : portScalars) {
-      if (ps.portName == inputName) {
-        resolved = &ps;
-        break;
-      }
-    }
-  }
-  if (!resolved && !portScalars.isEmpty()) {
-    resolved = &portScalars.first();
-  }
+  const PortScalars* resolved = resolveInputPort(parameterNode, portScalars);
   const QStringList availableScalars =
     resolved ? resolved->scalarNames : QStringList{};
   const QString activeScalar =
@@ -1061,10 +1079,12 @@ void ParameterInterfaceBuilder::buildParameterInterface(
 
     QString typeString = typeValue.toString();
 
+    // Read before parameterObject changes: inserting keys invalidates refs
+    const QString parameterName = parameterObject.value("name").toString();
+
     // Override default with stored parameter value
     QJsonValueRef nameValue = parameterObject["name"];
     if (!nameValue.isUndefined()) {
-      QString parameterName = nameValue.toString();
       if (m_parameterValues.contains(parameterName)) {
         QVariant parameterValue = m_parameterValues[parameterName];
         if (typeString == "enumeration") {
@@ -1081,10 +1101,46 @@ void ParameterInterfaceBuilder::buildParameterInterface(
       }
     }
 
+    // A "data-default" is a value taken from the input, such as a size
+    // equal to its width, shown when the input's size is known. For a
+    // parameter with a positive minimum (Recon_WBP's size), a value below
+    // it counts as unset (versions 3.0 to 3.1.1 stored a placeholder 0),
+    // and with the size unknown an int field shows "Automatic", stored as
+    // 0, which the operator resolves when it runs.
+    bool automatic = false;
+    if (parameterObject.contains("data-default") &&
+        (typeString == "int" || typeString == "double")) {
+      QJsonValue current = parameterObject.value("default");
+      QJsonValue minimum = parameterObject.value("minimum");
+      bool positiveMinimum = minimum.isDouble() && minimum.toDouble() > 0;
+      bool unset = !current.isDouble() ||
+                   (positiveMinimum && current.toDouble() < minimum.toDouble());
+      QJsonValue fromData = dataDefaultValue(parameterObject, m_portScalars);
+      if (unset && !fromData.isUndefined()) {
+        parameterObject["default"] = fromData;
+      }
+      if (typeString == "int" && positiveMinimum) {
+        automatic = true;
+        parameterObject["minimum"] = 0;
+        if (unset && fromData.isUndefined()) {
+          parameterObject["default"] = 0;
+        }
+      }
+    }
+
     if (typeString == "bool") {
       addBoolWidget(layout, i + 1, parameterObject);
     } else if (typeString == "int") {
       addNumericWidget<int>(layout, i + 1, parameterObject);
+      if (automatic) {
+        auto* item = layout->itemAtPosition(i + 1, 1);
+        auto* spinBox = item && item->widget()
+                          ? item->widget()->findChild<QSpinBox*>(parameterName)
+                          : nullptr;
+        if (spinBox) {
+          spinBox->setSpecialValueText(QObject::tr("Automatic"));
+        }
+      }
     } else if (typeString == "double") {
       addNumericWidget<double>(layout, i + 1, parameterObject);
     } else if (typeString == "enumeration") {

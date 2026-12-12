@@ -26,6 +26,11 @@ class ReconWBPOperator(tomviz.operators.CancelableOperator):
             raise RuntimeError("No scalars found!")
 
         Nslice = tiltSeries.shape[0]
+        if not Nrecon:
+            # The form's default is the tilt series' width
+            # ("data-default": "num-voxels-y"); use the same when no size
+            # was given
+            Nrecon = tiltSeries.shape[1]
 
         self.progress.maximum = Nslice
         step = 0
