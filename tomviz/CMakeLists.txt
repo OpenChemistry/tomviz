@@ -581,6 +581,7 @@ set(python_files
   Subtract_TiltSer_Background_Auto.py
   RemoveBadPixelsTiltSeries.py
   NormalizeTiltSeries.py
+  FlatDarkCorrection.py
   Rotate3D.py
   HannWindow3D.py
   GradientMagnitude_Sobel.py
@@ -670,6 +671,7 @@ set(json_files
   GaussianFilterTiltSeries.json
   RemoveBadPixelsTiltSeries.json
   Subtract_TiltSer_Background.json
+  FlatDarkCorrection.json
   PeronaMalikAnisotropicDiffusion.json
   MedianFilter.json
   Rotate3D.json
