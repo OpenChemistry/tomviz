@@ -17,6 +17,7 @@
 #include "SourceNode.h"
 #include "ThreadedExecutor.h"
 #include "TransformNode.h"
+#include "VolumePropertiesWidget.h"
 
 #include "EmdFormat.h"
 #include "FileReader.h"
@@ -688,6 +689,49 @@ TEST_F(PipelineLibTest, OnDiskReSetDataOverwrites)
   auto reloadedRange = reloaded->scalarRange();
   EXPECT_NEAR(newRange[0], reloadedRange[0], 0.01);
   EXPECT_NEAR(newRange[1], reloadedRange[1], 0.01);
+}
+
+// The properties of a result kept on disk (the default for transform
+// results) were blank with no explanation. The panel says why, and how
+// to keep the result in memory; it does not read the result back itself.
+TEST_F(PipelineLibTest, PropertiesOfAResultOnDisk)
+{
+  auto* source = new SphereSource();
+  source->setDimensions(4, 6, 8);
+  pipeline->addNode(source);
+  auto* port = source->outputPort("volume");
+  port->setPersistenceMode(PersistenceMode::OnDisk);
+  ASSERT_TRUE(source->execute());
+
+  VolumePropertiesWidget panel;
+  panel.setOutputPort(port);
+  auto* note = panel.findChild<QWidget*>("onDiskNote");
+  ASSERT_NE(note, nullptr);
+  auto dimensionsShown = [&panel]() {
+    for (auto* label : panel.findChildren<QLabel*>()) {
+      if (label->text().startsWith("Dimensions:")) {
+        return label->text();
+      }
+    }
+    return QString();
+  };
+
+  // In memory: properties, no note
+  EXPECT_TRUE(note->isHidden());
+  EXPECT_EQ(dimensionsShown(), "Dimensions: 4 x 6 x 8");
+
+  // Moved to disk, as the executor does once the result is consumed; the
+  // panel does not read it back
+  port->take().reset();
+  ASSERT_EQ(port->dataLocation(), DataLocation::OnDisk);
+  EXPECT_FALSE(note->isHidden());
+  EXPECT_EQ(dimensionsShown(), QString());
+
+  // What the note suggests: Persistency > Persist in Memory
+  port->setPersistenceMode(PersistenceMode::InMemory);
+  EXPECT_EQ(port->dataLocation(), DataLocation::InMemory);
+  EXPECT_TRUE(note->isHidden());
+  EXPECT_EQ(dimensionsShown(), "Dimensions: 4 x 6 x 8");
 }
 
 TEST_F(PipelineLibTest, OnDiskPortDestructionCleansFile)
