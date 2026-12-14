@@ -18,6 +18,7 @@
 #include "SourceNode.h"
 #include "ThreadedExecutor.h"
 #include "TransformNode.h"
+#include "VolumePropertiesWidget.h"
 
 #include "EmdFormat.h"
 #include "FileReader.h"
@@ -689,6 +690,49 @@ TEST_F(PipelineLibTest, OnDiskReSetDataOverwrites)
   auto reloadedRange = reloaded->scalarRange();
   EXPECT_NEAR(newRange[0], reloadedRange[0], 0.01);
   EXPECT_NEAR(newRange[1], reloadedRange[1], 0.01);
+}
+
+// The properties of a result kept on disk (the default for transform
+// results) were blank with no explanation. The panel says why, and how
+// to keep the result in memory; it does not read the result back itself.
+TEST_F(PipelineLibTest, PropertiesOfAResultOnDisk)
+{
+  auto* source = new SphereSource();
+  source->setDimensions(4, 6, 8);
+  pipeline->addNode(source);
+  auto* port = source->outputPort("volume");
+  port->setPersistenceMode(PersistenceMode::OnDisk);
+  ASSERT_TRUE(source->execute());
+
+  VolumePropertiesWidget panel;
+  panel.setOutputPort(port);
+  auto* note = panel.findChild<QWidget*>("onDiskNote");
+  ASSERT_NE(note, nullptr);
+  auto dimensionsShown = [&panel]() {
+    for (auto* label : panel.findChildren<QLabel*>()) {
+      if (label->text().startsWith("Dimensions:")) {
+        return label->text();
+      }
+    }
+    return QString();
+  };
+
+  // In memory: properties, no note
+  EXPECT_TRUE(note->isHidden());
+  EXPECT_EQ(dimensionsShown(), "Dimensions: 4 x 6 x 8");
+
+  // Moved to disk, as the executor does once the result is consumed; the
+  // panel does not read it back
+  port->take().reset();
+  ASSERT_EQ(port->dataLocation(), DataLocation::OnDisk);
+  EXPECT_FALSE(note->isHidden());
+  EXPECT_EQ(dimensionsShown(), QString());
+
+  // What the note suggests: Persistency > Persist in Memory
+  port->setPersistenceMode(PersistenceMode::InMemory);
+  EXPECT_EQ(port->dataLocation(), DataLocation::InMemory);
+  EXPECT_TRUE(note->isHidden());
+  EXPECT_EQ(dimensionsShown(), "Dimensions: 4 x 6 x 8");
 }
 
 TEST_F(PipelineLibTest, OnDiskPortDestructionCleansFile)
@@ -5829,6 +5873,31 @@ TEST_F(PipelineLibTest, DataDefaultIsTheInputSize)
               .value("ny")
               .toInt(),
             0);
+}
+
+// Path and text fields prefer 500 pixels, so a dialog opens wide enough
+// for a path, but may shrink: a fixed minimum forced a horizontal scroll
+// bar on the whole form in a narrow panel.
+TEST_F(PipelineLibTest, TextFieldsShrinkInNarrowPanels)
+{
+  ParameterInterfaceBuilder builder;
+  builder.setJSONDescription(QString(R"({"parameters": [
+    {"name": "table", "label": "Table", "type": "file", "default": ""},
+    {"name": "note", "label": "Note", "type": "string", "default": ""}
+  ]})"));
+  QWidget parent;
+  auto* form = builder.buildWidget(&parent);
+  ASSERT_NE(form, nullptr);
+  auto* table = parent.findChild<QWidget*>("table");
+  auto* note = parent.findChild<QWidget*>("note");
+  ASSERT_NE(table, nullptr);
+  ASSERT_NE(note, nullptr);
+
+  EXPECT_GE(table->sizeHint().width(), 500);
+  EXPECT_GE(note->sizeHint().width(), 500);
+  EXPECT_EQ(table->minimumWidth(), 0);
+  EXPECT_EQ(note->minimumWidth(), 0);
+  EXPECT_LT(form->minimumSizeHint().width(), 400);
 }
 
 // A parameter's "description" is the tooltip of its label and its field,

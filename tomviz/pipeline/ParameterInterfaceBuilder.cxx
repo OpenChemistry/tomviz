@@ -31,6 +31,7 @@
 #include <QVBoxLayout>
 #include <QWidget>
 
+#include <algorithm>
 #include <functional>
 #include <limits>
 
@@ -396,6 +397,20 @@ void addXYZHeaderWidget(QGridLayout* layout, int row, const QJsonValue&)
   horizontalLayout->addWidget(zLabel);
 }
 
+// A text field for paths and strings: as wide as before when there is
+// room (500 pixels, for readable paths), but able to shrink in a narrow
+// panel instead of forcing a horizontal scroll bar on the whole form.
+class WideLineEdit : public QLineEdit
+{
+public:
+  QSize sizeHint() const override
+  {
+    QSize hint = QLineEdit::sizeHint();
+    hint.setWidth(std::max(hint.width(), 500));
+    return hint;
+  }
+};
+
 void addPathWidget(QGridLayout* layout, int row, QJsonObject& pathNode)
 {
   auto* horizontalLayout = new QHBoxLayout;
@@ -423,10 +438,9 @@ void addPathWidget(QGridLayout* layout, int row, QJsonObject& pathNode)
   }
   layout->addWidget(label, row, 0, 1, 1);
 
-  auto* pathField = new QLineEdit();
+  auto* pathField = new WideLineEdit();
   pathField->setProperty("type", type);
   pathField->setObjectName(nameValue.toString());
-  pathField->setMinimumWidth(500);
 
   QJsonValueRef defaultNode = pathNode["default"];
   if (!defaultNode.isUndefined() && defaultNode.isString()) {
@@ -494,10 +508,9 @@ void addStringWidget(QGridLayout* layout, int row, QJsonObject& pathNode)
   }
   layout->addWidget(label, row, 0, 1, 1);
 
-  auto* stringField = new QLineEdit();
+  auto* stringField = new WideLineEdit();
   stringField->setProperty("type", type);
   stringField->setObjectName(nameValue.toString());
-  stringField->setMinimumWidth(500);
   label->setBuddy(stringField);
   horizontalLayout->addWidget(stringField);
 

@@ -124,6 +124,9 @@ private:
   QWidget* m_timeSeriesGroup = nullptr;
   QCheckBox* m_showTimeSeriesLabel = nullptr;
   QPushButton* m_editTimeSeriesButton = nullptr;
+
+  // Shown instead of the properties of a result kept on disk
+  QWidget* m_onDiskNote = nullptr;
 };
 
 } // namespace pipeline

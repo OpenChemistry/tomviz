@@ -6,6 +6,7 @@
 #include "ActiveObjects.h"
 #include "InteractiveTransformWidget.h"
 #include "OutputPort.h"
+#include "PassthroughOutputPort.h"
 #include "PortData.h"
 #include "VolumeScalarsModel.h"
 #include "data/VolumeData.h"
@@ -142,6 +143,18 @@ VolumePropertiesWidget::VolumePropertiesWidget(QWidget* parent)
   auto* mainLayout = new QVBoxLayout(this);
   mainLayout->setContentsMargins(4, 4, 4, 4);
   mainLayout->setSpacing(4);
+
+  // --- Shown instead of the properties of a result kept on disk ---
+  auto* onDiskNote = new QLabel(
+    tr("This result is stored on disk to save memory, so its properties "
+       "are not shown. To see them, right-click it in the pipeline and "
+       "choose Persistency > Persist in Memory."),
+    this);
+  onDiskNote->setObjectName("onDiskNote");
+  onDiskNote->setWordWrap(true);
+  onDiskNote->hide();
+  m_onDiskNote = onDiskNote;
+  mainLayout->addWidget(m_onDiskNote);
 
   // --- Label section ---
   mainLayout->addWidget(createSectionHeader("Label", this));
@@ -366,6 +379,8 @@ void VolumePropertiesWidget::setOutputPort(OutputPort* port)
   if (m_port) {
     connect(m_port, &OutputPort::dataChanged, this,
             &VolumePropertiesWidget::updateData);
+    connect(m_port, &OutputPort::dataLocationChanged, this,
+            &VolumePropertiesWidget::updateData);
     connect(m_port, &OutputPort::metadataChanged, this,
             &VolumePropertiesWidget::updateTransformFields);
     updateData();
@@ -396,6 +411,12 @@ VolumeData* VolumePropertiesWidget::volumeData() const
 void VolumePropertiesWidget::updateData()
 {
   auto* vol = volumeData();
+  // data() does not read evicted results back from disk, by design
+  // (not on sink-group outputs, which forward data and have no
+  // Persistency menu)
+  m_onDiskNote->setVisible((!vol || !vol->isValid()) && m_port &&
+                           m_port->dataLocation() == DataLocation::OnDisk &&
+                           !qobject_cast<PassthroughOutputPort*>(m_port));
   if (!vol || !vol->isValid()) {
     clear();
     return;
