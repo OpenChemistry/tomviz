@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include "DefaultExecutor.h"
+#include "EditNodeWidget.h"
 #include "ExecutionFuture.h"
 #include "InputPort.h"
 #include "Link.h"
@@ -1915,6 +1916,54 @@ TEST_F(PipelinePythonTest, JSONParameterDefaults)
   EXPECT_EQ(transform->parameter("threshold").toDouble(), 1.5);
 
   delete transform;
+}
+
+// The parameter form shows a "data-default" from an input in memory, and
+// "Automatic" for one moved to disk (the default for results) rather than
+// reading the whole result back to learn its size.
+TEST_F(PipelinePythonTest, DataDefaultFromAnInputInMemoryOrOnDisk)
+{
+  auto* source = new SphereSource();
+  source->setDimensions(4, 6, 8);
+  pipeline->addNode(source);
+  auto* port = source->outputPort("volume");
+  port->setPersistenceMode(PersistenceMode::OnDisk);
+  ASSERT_TRUE(source->execute());
+
+  auto* transform = new LegacyPythonTransform();
+  transform->setJSONDescription(R"({
+    "name": "TestOp",
+    "parameters": [
+      { "name": "size", "type": "int", "data-default": "num-voxels-y",
+        "minimum": 1, "maximum": 4096 }
+    ]
+  })");
+  transform->setScript("def transform(dataset, size=None):\n    pass\n");
+  pipeline->addNode(transform);
+  pipeline->createLink(port, transform->inputPort("volume"));
+
+  auto sizeShown = [this, transform]() {
+    auto* editor = transform->createPropertiesWidget(pipeline, nullptr);
+    auto* size = editor ? editor->findChild<QWidget*>("size") : nullptr;
+    int shown = size ? size->property("value").toInt() : -1;
+    delete editor;
+    return shown;
+  };
+  ASSERT_TRUE(port->data().isValid());
+  EXPECT_EQ(sizeShown(), 6);
+
+  // A stale input's size may still change
+  port->setStale(true);
+  EXPECT_EQ(sizeShown(), 0);
+  port->setStale(false);
+
+  // Move the data to disk, as the executor does once it is consumed
+  port->take().reset();
+  ASSERT_TRUE(port->hasData());
+  ASSERT_FALSE(port->data().isValid());
+  EXPECT_EQ(sizeShown(), 0);
+  // Not read back from disk
+  EXPECT_FALSE(port->data().isValid());
 }
 
 TEST_F(PipelinePythonTest, IntArgumentsRoundTripAsInt)
@@ -5741,6 +5790,89 @@ TEST_F(PipelineLibTest, VisibleIfHidesLabelsOfEveryParameterType)
   autoCheck->setChecked(false);
   EXPECT_FALSE(centers->isHidden());
   EXPECT_FALSE(centersFile->isHidden());
+}
+
+// A "data-default" takes a parameter's default from the input's size
+// (WBP's reconstruction size is the tilt series' width). A stored value
+// wins, except, for a parameter with a positive minimum, a value below it
+// (versions 3.0 to 3.1.1 stored a placeholder 0); with the size unknown
+// such an int field shows "Automatic" (0), which the operator resolves
+// when it runs.
+TEST_F(PipelineLibTest, DataDefaultIsTheInputSize)
+{
+  const QString json(R"({"parameters": [
+    {"name": "nx", "type": "int", "data-default": "num-voxels-x",
+     "minimum": 1, "maximum": 4096},
+    {"name": "ny", "type": "int", "data-default": "num-voxels-y",
+     "minimum": 1, "maximum": 4096},
+    {"name": "nz", "type": "int", "data-default": "num-voxels-z",
+     "minimum": 1, "maximum": 4096},
+    {"name": "fromSecond", "type": "int", "data-default": "num-voxels-y",
+     "input": "second", "minimum": 1, "maximum": 4096},
+    {"name": "stored", "type": "int", "data-default": "num-voxels-y",
+     "minimum": 1, "maximum": 4096},
+    {"name": "placeholder", "type": "int", "data-default": "num-voxels-y",
+     "minimum": 1, "maximum": 4096},
+    {"name": "width", "type": "double", "data-default": "num-voxels-x"},
+    {"name": "noMinimum", "type": "int", "data-default": "num-voxels-z"},
+    {"name": "zeroAllowed", "type": "int", "data-default": "num-voxels-z",
+     "minimum": -10},
+    {"name": "mode", "type": "enumeration", "data-default": "num-voxels-y",
+     "options": [{"A": 0}, {"B": 1}]}
+  ]})");
+  auto build = [&json](const QList<PortScalars>& ports, QWidget* parent) {
+    ParameterInterfaceBuilder builder;
+    builder.setJSONDescription(json);
+    builder.setParameterValues(
+      { { "stored", 7 }, { "placeholder", 0 }, { "zeroAllowed", 0 } });
+    builder.setPortScalars(ports);
+    builder.buildWidget(parent);
+  };
+  // A field's value and its displayed text, through Qt properties
+  auto value = [](QWidget& parent, const char* name) {
+    auto* box = parent.findChild<QWidget*>(name);
+    return box ? box->property("value").toDouble() : -1;
+  };
+  auto text = [](QWidget& parent, const char* name) {
+    auto* box = parent.findChild<QWidget*>(name);
+    return box ? box->property("text").toString() : QString();
+  };
+
+  PortScalars first{ "volume", { "scalars" }, "scalars" };
+  first.dimensions = { 40, 259, 180 };
+  PortScalars second{ "second", { "scalars" }, "scalars" };
+  second.dimensions = { 8, 33, 5 };
+  QWidget withInput;
+  build({ first, second }, &withInput);
+  EXPECT_EQ(value(withInput, "nx"), 40);
+  EXPECT_EQ(value(withInput, "ny"), 259);
+  EXPECT_EQ(value(withInput, "nz"), 180);
+  EXPECT_EQ(value(withInput, "fromSecond"), 33);
+  EXPECT_EQ(value(withInput, "stored"), 7);
+  EXPECT_EQ(value(withInput, "placeholder"), 259);
+  EXPECT_EQ(value(withInput, "width"), 40);
+  EXPECT_EQ(value(withInput, "noMinimum"), 180);
+  // Without a positive minimum, 0 is a real value
+  EXPECT_EQ(value(withInput, "zeroAllowed"), 0);
+  // Only numbers take a data-default
+  auto* mode = withInput.findChild<QWidget*>("mode");
+  ASSERT_NE(mode, nullptr);
+  EXPECT_EQ(mode->property("currentIndex").toInt(), 0);
+
+  // Size unknown
+  QWidget withoutInput;
+  build({ PortScalars{ "volume", { "scalars" }, "scalars" } }, &withoutInput);
+  EXPECT_EQ(value(withoutInput, "ny"), 0);
+  EXPECT_EQ(text(withoutInput, "ny"), "Automatic");
+  EXPECT_EQ(value(withoutInput, "placeholder"), 0);
+  EXPECT_EQ(value(withoutInput, "stored"), 7);
+  // "Automatic" only below a positive minimum; others keep theirs
+  EXPECT_NE(text(withoutInput, "noMinimum"), "Automatic");
+  EXPECT_EQ(text(withoutInput, "zeroAllowed"), "0");
+  EXPECT_EQ(ParameterInterfaceBuilder::parameterValues(&withoutInput)
+              .value("ny")
+              .toInt(),
+            0);
 }
 
 // Path and text fields prefer 500 pixels, so a dialog opens wide enough

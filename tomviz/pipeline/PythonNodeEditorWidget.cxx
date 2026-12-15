@@ -495,8 +495,16 @@ void PythonNodeEditorWidget::installJsonFormWidget()
     if (!vol || !vol->isValid()) {
       continue;
     }
-    portScalars.append(
-      { input->name(), vol->scalarNames(), vol->activeScalarName() });
+    PortScalars entry{ input->name(), vol->scalarNames(),
+                       vol->activeScalarName() };
+    // For a "data-default" (such as WBP's size, the input's width). Not
+    // from a stale input, whose size may still change; nor loaded from
+    // disk, which would read and rewrite the whole result: without a
+    // size the parameter shows "Automatic" and is resolved when it runs.
+    if (!input->isStale()) {
+      entry.dimensions = vol->dimensions();
+    }
+    portScalars.append(entry);
   }
 
   m_paramsWidget = new NodePropertiesWidget(
