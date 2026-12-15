@@ -21,7 +21,11 @@ vtkCustomPiecewiseControlPointsItem::~vtkCustomPiecewiseControlPointsItem()
 bool vtkCustomPiecewiseControlPointsItem::MouseButtonPressEvent(
   const vtkContextMouseEvent& mouse)
 {
-  // Ignore middle- and right-click events
+  // A middle click on a point removes it (handled by the superclass,
+  // which ignores it elsewhere); ignore right clicks
+  if (mouse.GetButton() == vtkContextMouseEvent::MIDDLE_BUTTON) {
+    return this->Superclass::MouseButtonPressEvent(mouse);
+  }
   if (mouse.GetButton() != vtkContextMouseEvent::LEFT_BUTTON) {
     return false;
   }
