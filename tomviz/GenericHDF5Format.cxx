@@ -327,6 +327,16 @@ bool GenericHDF5Format::isFxi(const std::string& fileName)
   return reader.isDataSet("/img_tomo") && reader.isDataSet("/img_bkg");
 }
 
+bool GenericHDF5Format::isHyperSpy(const std::string& fileName)
+{
+  using h5::H5ReadWrite;
+  H5ReadWrite::OpenMode mode = H5ReadWrite::OpenMode::ReadOnly;
+  H5ReadWrite reader(fileName.c_str(), mode);
+
+  // HyperSpy keeps each signal in /Experiments/<name>/data.
+  return reader.isGroup("/Experiments");
+}
+
 bool GenericHDF5Format::readVolume(h5::H5ReadWrite& reader,
                                    const std::string& path, vtkImageData* image,
                                    const QVariantMap& options)

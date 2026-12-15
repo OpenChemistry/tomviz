@@ -33,6 +33,10 @@ public:
   // Check if the file looks like an FXI data set
   static bool isFxi(const std::string& fileName);
 
+  // Check if the file looks like a HyperSpy file (its signals are in
+  // /Experiments); the Python HyperSpy reader reads those
+  static bool isHyperSpy(const std::string& fileName);
+
   static bool read(const std::string& fileName, vtkImageData* data,
                    const QVariantMap& options = QVariantMap());
 
