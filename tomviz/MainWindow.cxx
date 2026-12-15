@@ -736,6 +736,10 @@ MainWindow::MainWindow(QWidget* parent, Qt::WindowFlags flags)
   preprocessingMenu->addSeparator();
   QAction* flatDarkCorrectionAction =
     preprocessingMenu->addAction("Flat/Dark Field Correction");
+  QAction* phaseRetrievalAction =
+    preprocessingMenu->addAction("Phase Retrieval (Paganin)");
+  QAction* stitchHalfAcquisitionAction =
+    preprocessingMenu->addAction("Stitch 360-Degree Half-Acquisition");
 
   // === Alignment submenu ===
   QMenu* alignmentMenu = m_ui->menuTomography->addMenu("Alignment");
@@ -831,6 +835,14 @@ MainWindow::MainWindow(QWidget* parent, Qt::WindowFlags flags)
                                  "Flat/Dark Field Correction",
                                  readInPythonScript("FlatDarkCorrection"),
                                  readInJSONDescription("FlatDarkCorrection"));
+  new AddPythonTransformReaction(
+    phaseRetrievalAction, "Phase Retrieval (Paganin)",
+    readInPythonScript("PhaseRetrievalPaganin"),
+    readInJSONDescription("PhaseRetrievalPaganin"));
+  new AddPythonTransformReaction(
+    stitchHalfAcquisitionAction, "Stitch 360-Degree Half-Acquisition",
+    readInPythonScript("StitchHalfAcquisition"),
+    readInJSONDescription("StitchHalfAcquisition"));
   new AddPythonTransformReaction(
     rotateAlignAction, "Tilt Axis Alignment (manual)",
     readInPythonScript("RotationAlign"),

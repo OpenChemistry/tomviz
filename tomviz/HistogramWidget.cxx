@@ -81,6 +81,10 @@ HistogramWidget::HistogramWidget(QWidget* parent)
   m_histogramView->SetRenderWindow(m_qvtk->renderWindow());
   m_histogramView->SetInteractor(m_qvtk->interactor());
   m_histogramView->GetScene()->AddItem(m_histogramColorOpacityEditor);
+  m_qvtk->setToolTip(
+    "Click the opacity line to add a point; drag a point to move it.\n"
+    "Middle-click a point, or click it and press Delete, to remove it.\n"
+    "Double-click away from the line to set the contour value.");
 
   // Connect events from the histogram color/opacity editor.
   m_eventLink->Connect(m_histogramColorOpacityEditor,
