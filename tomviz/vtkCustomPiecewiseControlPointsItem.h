@@ -8,8 +8,9 @@
 
 class vtkContextMouseEvent;
 
-// Special control points item class that overrides the MouseDoubleClickEvent()
-// event handler to do nothing.
+// Opacity control points for the histogram: points are added only near the
+// opacity function, so a double click elsewhere places the contour; a
+// middle click on a point removes it; right clicks are ignored.
 class vtkCustomPiecewiseControlPointsItem : public vtkPiecewiseControlPointsItem
 {
 public:
@@ -17,10 +18,11 @@ public:
     vtkCustomPiecewiseControlPointsItem,
     vtkPiecewiseControlPointsItem) static vtkCustomPiecewiseControlPointsItem* New();
 
-  // Override to ignore button presses if the control modifier key is pressed.
+  // Override to add points only near the function, and to ignore right
+  // clicks.
   bool MouseButtonPressEvent(const vtkContextMouseEvent& mouse) override;
 
-  // Override to avoid catching double-click events
+  // Override to ignore double clicks with buttons other than the left one
   bool MouseDoubleClickEvent(const vtkContextMouseEvent& mouse) override;
 
 protected:

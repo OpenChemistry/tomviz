@@ -55,6 +55,13 @@ def test_wbp_live_updates(Nupdates: int | None, updates: int) -> None:
                Nupdates=Nupdates) == updates
 
 
+# Without a size, the reconstruction is as wide as the tilt series (16),
+# the default the parameter form gives.
+@pytest.mark.parametrize('Nrecon', [None, 0])
+def test_wbp_default_size_is_the_tilt_series_width(Nrecon: int | None) -> None:
+    run('Recon_WBP', 3, Nrecon=Nrecon, filter=1, interp=0, Nupdates=0)
+
+
 @pytest.mark.parametrize('name', ['Recon_ART', 'Recon_SIRT'])
 @pytest.mark.parametrize('Nupdates,updates', [(0, 1), (50, 6), (100, 6)])
 def test_art_and_sirt_live_updates_with_few_slices(
