@@ -13,6 +13,8 @@
 #include <QStringList>
 #include <QVariant>
 
+#include <array>
+
 class QGridLayout;
 
 namespace tomviz {
@@ -26,6 +28,9 @@ struct PortScalars
   QString portName;
   QStringList scalarNames;
   QString activeScalar;
+  /// Voxels along x, y and z; zeros when unknown. Resolves a
+  /// parameter's "data-default" ("num-voxels-x", "-y" or "-z").
+  std::array<int, 3> dimensions = { 0, 0, 0 };
 };
 
 /// Builds a Qt widget from a JSON parameter description.
@@ -45,10 +50,11 @@ public:
   /// Set parameter values to override defaults.
   void setParameterValues(const QMap<QString, QVariant>& values);
 
-  /// Set per-input-port scalar metadata for "select_scalars" parameters.
-  /// Each parameter's JSON may include "input": <portName> to pick its
-  /// source; if missing or unmatched, the first entry is used. Order
-  /// matters: pass the node's input ports in declaration order.
+  /// Set per-input-port metadata for "select_scalars" parameters and
+  /// for "data-default" values. Each parameter's JSON may include
+  /// "input": <portName> to pick its source; if missing or unmatched,
+  /// the first entry is used. Order matters: pass the node's input
+  /// ports in declaration order.
   void setPortScalars(const QList<PortScalars>& ports);
 
   /// Build the widget tree. Caller owns the returned widget.
