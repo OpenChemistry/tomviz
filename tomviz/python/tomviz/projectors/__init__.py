@@ -9,7 +9,8 @@ operators that use it run in the Tomviz application (they declare
 externalCompatible: false); no existing operator imports it.
 
 Depends only on numpy, so it can be used and tested without the
-application.
+application. Backprojection can also run on a GPU through the optional
+wgpu package (see webgpu); without it everything runs on the CPU.
 """
 
 from .geometry import ConeGeometry, VolumeGeometry

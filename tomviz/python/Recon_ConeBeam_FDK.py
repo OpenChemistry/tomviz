@@ -16,7 +16,8 @@ class ReconConeBeamFDKOperator(tomviz.operators.CancelableOperator):
                   filter_name: str = 'ram-lak', short_scan: str = 'auto',
                   volume_size_xy: int = 0, volume_size_axial: int = 0,
                   voxel_size: float = 0.0,
-                  max_threads: int = 8) -> dict[str, Dataset] | None:
+                  max_threads: int = 8,
+                  backend: str = 'auto') -> dict[str, Dataset] | None:
         """Cone-beam FDK reconstruction of a tilt series of projections."""
         shorts = {'auto': 'auto', 'on': True, 'off': False,
                   True: True, False: False}
@@ -48,7 +49,8 @@ class ReconConeBeamFDKOperator(tomviz.operators.CancelableOperator):
 
         vol = fdk(projections, geom, vol_geom, filter_name=filter_name,
                   short_scan=shorts[short_scan],
-                  threads=worker_threads(max_threads), progress=progress,
+                  threads=worker_threads(max_threads), backend=backend,
+                  progress=progress,
                   should_stop=lambda: self.canceled, log=log,
                   overwrite=True)
         # Filtered in place: of no further use, and as big as the input

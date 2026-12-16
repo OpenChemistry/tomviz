@@ -6,24 +6,29 @@
 
 import numpy as np
 
-from tomviz.projectors.backproject_cpu import backproject
+from tomviz.projectors import backproject_cpu
+from tomviz.projectors.webgpu import choose_backprojector, forget_gpu
 
 from .filtering import offset_padding, pad_detector, preweight_and_filter
 
 
 def fdk(projections, geom, vol_geom=None, filter_name='ram-lak', cutoff=1.0,
         short_scan='auto', threads=None, progress=None, should_stop=None,
-        log=None, overwrite=False):
+        log=None, overwrite=False, backend='cpu'):
     """Reconstruct a volume from cone-beam line-integral projections.
 
     projections: (n_angles, n_v, n_u) array of -log(I/I0) values.
     geom: ConeGeometry. vol_geom: VolumeGeometry (default: geom's default).
     threads: threads for filtering and backprojection (default: all CPUs).
+    backend: where to backproject: 'cpu', 'gpu' or 'auto' (the GPU when
+    one works, else the CPU, also when the GPU fails during the run); see
+    projectors.webgpu.
     short_scan: 'auto' (Parker weights when the scan is shorter than a
     full circle), True or False.
     progress(fraction) is called with values in [0, 1].
     should_stop() is polled; FDK returns None when it says True.
-    log(message) receives a human-readable note on the weights used.
+    log(message) receives human-readable notes on the weights and on where
+    the backprojection runs.
     overwrite: filter in place, reusing the projections' memory, when they
     are a C-contiguous float32 array and the detector needs no padding
     (see offset_padding). This saves a copy of the projections.
@@ -31,6 +36,7 @@ def fdk(projections, geom, vol_geom=None, filter_name='ram-lak', cutoff=1.0,
     Returns a float32 (n_z, n_y, n_x) volume in units of 1 / length.
     """
     log = log or (lambda msg: None)
+    backproject, where = choose_backprojector(backend)
     if vol_geom is None:
         vol_geom = geom.default_volume()
 
@@ -43,10 +49,13 @@ def fdk(projections, geom, vol_geom=None, filter_name='ram-lak', cutoff=1.0,
             projections.flags.c_contiguous and projections.flags.writeable):
         out = projections
 
-    # Filtering takes about a tenth of the time of backprojection.
+    # The share of the time spent filtering: about a tenth on the CPU, and
+    # on a GPU, which backprojects much faster, a quarter to a half
+    share = 0.1 if where.startswith('CPU') else 0.3
+
     def filter_progress(done, total):
         if progress is not None:
-            progress(0.1 * done / total)
+            progress(share * done / total)
 
     filtered, note = preweight_and_filter(projections, geom, filter_name,
                                           cutoff, short_scan, out=out,
@@ -57,12 +66,23 @@ def fdk(projections, geom, vol_geom=None, filter_name='ram-lak', cutoff=1.0,
         return None
     geom = pad_detector(geom, *pad)
     log(f'Redundancy weights: {note}')
+    log(f'Backprojection on {where}')
     if should_stop is not None and should_stop():
         return None
 
     def bp_progress(done, total):
         if progress is not None:
-            progress(0.1 + 0.9 * done / total)
+            progress(share + (1 - share) * done / total)
 
-    return backproject(filtered, geom, vol_geom, threads=threads,
-                       progress=bp_progress, should_stop=should_stop)
+    try:
+        return backproject(filtered, geom, vol_geom, threads=threads,
+                           progress=bp_progress, should_stop=should_stop)
+    except Exception as e:
+        if backend != 'auto' or backproject is backproject_cpu.backproject:
+            raise
+        # Out of GPU memory, or the device was lost: finish on the CPU
+        forget_gpu()
+        log(f'The GPU failed ({e}); backprojection on the CPU')
+        return backproject_cpu.backproject(
+            filtered, geom, vol_geom, threads=threads, progress=bp_progress,
+            should_stop=should_stop)

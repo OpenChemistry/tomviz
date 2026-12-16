@@ -88,6 +88,11 @@ jobs:
         conda install -y --override-channels -c conda-forge --file tomviz/.github/workflows/pyxrf_requirements.txt
         pip install --no-build-isolation --no-deps -U tomviz/tomviz/python/tomviz/pyxrf/pyxrf-utils
 
+    - name: Install a Software Vulkan Driver (Linux)
+      # So that the GPU tests run on Mesa's lavapipe, on the CPU
+      if: runner.os == 'Linux'
+      run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
+
     - name: Run Tests
       env:
           # Make sure the Qt tests run offscreen
