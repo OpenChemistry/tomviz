@@ -3,6 +3,9 @@ pytest
 diskcache
 h5py
 requests
+# Optional: GPU backprojection (tomviz.projectors.webgpu). The
+# conda-forge name; on PyPI it is wgpu
+wgpu-py
 # Below are the ones needed for the acquisition installation
 bottle
 Pillow

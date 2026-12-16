@@ -169,6 +169,24 @@
       "default": 8,
       "minimum": 1,
       "maximum": 1024
+    },
+    {
+      "name": "backend",
+      "label": "Compute On",
+      "description": "Automatic uses a GPU when one works (any vendor, through WebGPU; needs the optional wgpu package), else the CPU.",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Automatic": "auto"
+        },
+        {
+          "CPU": "cpu"
+        },
+        {
+          "GPU": "gpu"
+        }
+      ]
     }
   ],
   "inputType": "TiltSeries",

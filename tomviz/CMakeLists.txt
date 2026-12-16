@@ -880,6 +880,7 @@ set(tomviz_python_projectors_modules
   __init__.py
   backproject_cpu.py
   geometry.py
+  webgpu.py
 )
 
 file(MAKE_DIRECTORY "${tomviz_python_binary_dir}/tomviz/projectors")
