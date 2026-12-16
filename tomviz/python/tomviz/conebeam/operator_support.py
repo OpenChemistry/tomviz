@@ -5,10 +5,13 @@
 """For the cone-beam operators: operator parameters to geometries, tilt
 series to projections, and volumes back into Tomviz datasets."""
 
+import ctypes
 import os
+import sys
 
 import numpy as np
 
+from tomviz.projectors.backproject_cpu import default_threads
 from tomviz.projectors.geometry import ConeGeometry, VolumeGeometry
 
 from .filtering import _detector_halves
@@ -74,20 +77,71 @@ def build_volume(geom, volume_size_xy=0, volume_size_axial=0,
     return vol_geom
 
 
+def worker_threads(max_threads):
+    """At most max_threads, and no more than the CPUs available: beyond a
+    few threads backprojection is limited by memory bandwidth, and each
+    thread holds its own scratch memory."""
+    return max(1, min(int(max_threads), default_threads()))
+
+
+def available_memory():
+    """Bytes of memory available to new allocations, or None if unknown."""
+    if sys.platform == 'win32':
+        class MemoryStatus(ctypes.Structure):
+            _fields_ = [('dwLength', ctypes.c_ulong),
+                        ('dwMemoryLoad', ctypes.c_ulong),
+                        ('ullTotalPhys', ctypes.c_ulonglong),
+                        ('ullAvailPhys', ctypes.c_ulonglong),
+                        ('ullTotalPageFile', ctypes.c_ulonglong),
+                        ('ullAvailPageFile', ctypes.c_ulonglong),
+                        ('ullTotalVirtual', ctypes.c_ulonglong),
+                        ('ullAvailVirtual', ctypes.c_ulonglong),
+                        ('ullAvailExtendedVirtual', ctypes.c_ulonglong)]
+
+        status = MemoryStatus()
+        status.dwLength = ctypes.sizeof(MemoryStatus)
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+            return status.ullAvailPhys
+        return None
+    try:
+        # Linux: free memory plus what the kernel can reclaim (caches),
+        # within a container's own limit (cgroup v2) if it has one
+        with open('/proc/meminfo') as f:
+            available = next(int(line.split()[1]) * 1024 for line in f
+                             if line.startswith('MemAvailable:'))
+        try:
+            with open('/sys/fs/cgroup/memory.max') as f:
+                limit = f.read().strip()
+            with open('/sys/fs/cgroup/memory.current') as f:
+                used = int(f.read())
+            if limit != 'max':
+                available = min(available, max(0, int(limit) - used))
+        except (OSError, ValueError):
+            pass
+        return available
+    except (OSError, StopIteration, ValueError):
+        pass
+    try:
+        # Elsewhere (macOS) the total: free pages leave out the file cache,
+        # which the system gives back when needed
+        return os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES')
+    except (AttributeError, ValueError, OSError):
+        return None
+
+
 def check_memory(vol_geom):
     """Refuse a volume that cannot fit: the reconstruction and its copy in
-    Tomviz's layout, 8 bytes per voxel, must fit in the physical memory."""
-    try:
-        total = os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES')
-    except (AttributeError, ValueError, OSError):
+    Tomviz's layout, 8 bytes per voxel, must fit in the available memory."""
+    available = available_memory()
+    if available is None:
         return
     needed = 8 * int(np.prod(vol_geom.shape, dtype=np.int64))
-    if needed > total:
+    if needed > available:
         nz, ny, nx = vol_geom.shape
         raise RuntimeError(
             f'A {nx} x {ny} x {nz} volume needs about {needed / 1e9:.1f} GB '
-            f'but this computer has {total / 1e9:.1f} GB; choose a smaller '
-            'volume or larger voxels')
+            f'but this computer has {available / 1e9:.1f} GB available; '
+            'choose a smaller volume or larger voxels')
 
 
 def projections_from_tilt_series(tilt_series):

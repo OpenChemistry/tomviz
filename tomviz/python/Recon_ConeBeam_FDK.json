@@ -160,6 +160,15 @@
       "default": 0.0,
       "minimum": 0.0,
       "precision": 6
+    },
+    {
+      "name": "max_threads",
+      "label": "Maximum Threads",
+      "description": "CPU threads to use at most. Beyond about 4 threads the reconstruction rarely gets faster, since memory bandwidth limits it, and each thread needs its own working memory.",
+      "type": "int",
+      "default": 8,
+      "minimum": 1,
+      "maximum": 1024
     }
   ],
   "inputType": "TiltSeries",

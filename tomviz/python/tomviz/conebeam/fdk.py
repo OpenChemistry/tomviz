@@ -18,6 +18,7 @@ def fdk(projections, geom, vol_geom=None, filter_name='ram-lak', cutoff=1.0,
 
     projections: (n_angles, n_v, n_u) array of -log(I/I0) values.
     geom: ConeGeometry. vol_geom: VolumeGeometry (default: geom's default).
+    threads: threads for filtering and backprojection (default: all CPUs).
     short_scan: 'auto' (Parker weights when the scan is shorter than a
     full circle), True or False.
     progress(fraction) is called with values in [0, 1].
@@ -50,7 +51,8 @@ def fdk(projections, geom, vol_geom=None, filter_name='ram-lak', cutoff=1.0,
     filtered, note = preweight_and_filter(projections, geom, filter_name,
                                           cutoff, short_scan, out=out,
                                           pad=pad, progress=filter_progress,
-                                          should_stop=should_stop)
+                                          should_stop=should_stop,
+                                          threads=threads)
     if filtered is None:
         return None
     geom = pad_detector(geom, *pad)

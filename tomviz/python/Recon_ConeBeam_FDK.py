@@ -2,7 +2,8 @@ import tomviz.operators
 from tomviz.dataset import Dataset
 from tomviz.conebeam import fdk
 from tomviz.conebeam.operator_support import (
-    build_geometry, build_volume, projections_from_tilt_series, set_volume)
+    build_geometry, build_volume, projections_from_tilt_series, set_volume,
+    worker_threads)
 
 
 class ReconConeBeamFDKOperator(tomviz.operators.CancelableOperator):
@@ -14,7 +15,8 @@ class ReconConeBeamFDKOperator(tomviz.operators.CancelableOperator):
                   geometry_file: str | None = None,
                   filter_name: str = 'ram-lak', short_scan: str = 'auto',
                   volume_size_xy: int = 0, volume_size_axial: int = 0,
-                  voxel_size: float = 0.0) -> dict[str, Dataset] | None:
+                  voxel_size: float = 0.0,
+                  max_threads: int = 8) -> dict[str, Dataset] | None:
         """Cone-beam FDK reconstruction of a tilt series of projections."""
         shorts = {'auto': 'auto', 'on': True, 'off': False,
                   True: True, False: False}
@@ -45,7 +47,8 @@ class ReconConeBeamFDKOperator(tomviz.operators.CancelableOperator):
             self.progress.value = int(round(100 * fraction))
 
         vol = fdk(projections, geom, vol_geom, filter_name=filter_name,
-                  short_scan=shorts[short_scan], progress=progress,
+                  short_scan=shorts[short_scan],
+                  threads=worker_threads(max_threads), progress=progress,
                   should_stop=lambda: self.canceled, log=log,
                   overwrite=True)
         # Filtered in place: of no further use, and as big as the input

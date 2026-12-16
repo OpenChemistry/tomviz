@@ -6,6 +6,8 @@ are exact and independent of any projector under test.
 
 import numpy as np
 
+from tomviz.projectors import ConeGeometry, VolumeGeometry
+
 # 3D Shepp-Logan with the higher-contrast ("modified") densities, as in
 # Toft (1996) / Kak & Slaney. Columns: density, semi-axes (a, b, c),
 # center (x, y, z), rotation about z in degrees. Lengths are fractions of
@@ -27,7 +29,7 @@ SHEPP_LOGAN_3D = np.array([
 class EllipsoidPhantom:
     """A sum of uniform ellipsoids, each rotated about z."""
 
-    def __init__(self, table, radius=1.0):
+    def __init__(self, table: np.ndarray, radius: float = 1.0) -> None:
         table = np.asarray(table, dtype=np.float64)
         self.density = table[:, 0]
         self.axes = table[:, 1:4] * radius
@@ -41,14 +43,15 @@ class EllipsoidPhantom:
         self.rot[:, 2, 2] = 1.0
 
     @classmethod
-    def shepp_logan(cls, radius=1.0):
+    def shepp_logan(cls, radius: float = 1.0) -> 'EllipsoidPhantom':
         return cls(SHEPP_LOGAN_3D, radius)
 
-    def _local(self, i, points):
+    def _local(self, i: int, points: np.ndarray) -> np.ndarray:
         """World points to the unit-sphere frame of ellipsoid i."""
         return ((points - self.center[i]) @ self.rot[i]) / self.axes[i]
 
-    def voxelize(self, vol_geom, supersample=1):
+    def voxelize(self, vol_geom: VolumeGeometry,
+                 supersample: int = 1) -> np.ndarray:
         """Sample the phantom on a VolumeGeometry. With supersample > 1,
         each voxel is the mean of supersample**3 sub-samples."""
         nz, ny, nx = vol_geom.shape
@@ -69,7 +72,8 @@ class EllipsoidPhantom:
                         out[inside] += self.density[i]
         return out / supersample**3
 
-    def line_integrals(self, origins, directions):
+    def line_integrals(self, origins: np.ndarray,
+                       directions: np.ndarray) -> np.ndarray:
         """Exact integrals along the whole lines origin + t * direction,
         for unit direction vectors (the phantom must not contain the
         origins of cone-beam rays). Both arrays are (..., 3)."""
@@ -86,7 +90,8 @@ class EllipsoidPhantom:
             total += self.density[i] * chord
         return total
 
-    def project(self, geom, dtype=np.float32):
+    def project(self, geom: ConeGeometry,
+                dtype: type = np.float32) -> np.ndarray:
         """Exact projections for a ConeGeometry, shape
         (n_angles, n_v, n_u)."""
         out = np.empty((geom.n_angles, geom.n_v, geom.n_u), dtype=dtype)

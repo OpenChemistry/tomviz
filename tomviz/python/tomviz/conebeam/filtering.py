@@ -17,15 +17,13 @@ import numpy as np
 
 FILTERS = ('ram-lak', 'shepp-logan', 'cosine', 'hamming', 'hann')
 
-# scipy's FFT works in float32 and on all cores (workers=-1): measured
-# 6 ms per 1024 x 1024 projection, against 28 ms through pyfftw's numpy
-# interface (float64). numpy's FFT gives the same result, more slowly.
+# scipy's FFT works in float32 and on several threads: measured 6 ms per
+# 1024 x 1024 projection, against 28 ms through pyfftw's numpy interface
+# (float64). numpy's FFT gives the same result, more slowly.
 try:
     import scipy.fft as _fft
-    _FFT_KW = {'workers': -1}
 except ImportError:
-    _fft = np.fft
-    _FFT_KW = {}
+    _fft = None
 
 
 def _fft_len(n):
@@ -315,11 +313,14 @@ def redundancy_weights(geom, short_scan='auto'):
 
 def preweight_and_filter(projections, geom, filter_name='ram-lak',
                          cutoff=1.0, short_scan='auto', out=None,
-                         pad=(0, 0), progress=None, should_stop=None):
+                         pad=(0, 0), progress=None, should_stop=None,
+                         threads=None):
     """Turn raw line-integral projections (n_angles, n_v, n_u) into filtered
     projections ready for FDK backprojection. Every weight except the
     backprojection's own distance weight is folded in here, including the
     angular step, so backprojection is a plain weighted sum.
+
+    threads: FFT threads (default: all CPUs).
 
     pad: (low, high) extra columns of filtered output before column 0 and
     after the last (see offset_padding); backproject them with
@@ -353,6 +354,10 @@ def preweight_and_filter(projections, geom, filter_name='ram-lak',
     vv = np.einsum('ij,ij->i', geom.det_v, geom.det_v)
     uv = np.einsum('ij,ij->i', geom.det_u, geom.det_v)
     H = H.astype(np.complex64)
+    if _fft is not None:
+        fft, fft_kw = _fft, {'workers': threads or -1}
+    else:
+        fft, fft_kw = np.fft, {}
 
     cos_key, cos_w = None, None
     for k in range(geom.n_angles):
@@ -385,9 +390,9 @@ def preweight_and_filter(projections, geom, filter_name='ram-lak',
         column = (red[k] * (dbeta[k] / tau)).astype(np.float32)
         row = proj[k] * cos_w
         row *= column[None, :]
-        F = _fft.rfft(row, n=n_fft, axis=1, **_FFT_KW)
+        F = fft.rfft(row, n=n_fft, axis=1, **fft_kw)
         F *= H
-        res = _fft.irfft(F, n=n_fft, axis=1, **_FFT_KW)
+        res = fft.irfft(F, n=n_fft, axis=1, **fft_kw)
         # Columns before 0 are at the end of the circular result.
         if low:
             out[k, :, :low] = res[:, n_fft - low:]
