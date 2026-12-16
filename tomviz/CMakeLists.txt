@@ -568,6 +568,7 @@ set(python_files
   Recon_DFT.py
   Recon_DFT_constraint.py
   Recon_WBP.py
+  Recon_ConeBeam_FDK.py
   Recon_ART.py
   Recon_SIRT.py
   Recon_TV_minimization.py
@@ -689,6 +690,7 @@ set(json_files
   ShiftRotationCenter_tomopy.json
   Recon_SIRT.json
   Recon_WBP.json
+  Recon_ConeBeam_FDK.json
   Shift3D.json
   ShiftTiltSeriesRandomly.json
   SwapAxes.json
@@ -885,6 +887,20 @@ foreach(file ${tomviz_python_projectors_modules})
   execute_process(COMMAND ${CMAKE_COMMAND} -E ${script_cmd}
     "${tomviz_SOURCE_DIR}/tomviz/python/tomviz/projectors/${file}"
     "${tomviz_python_binary_dir}/tomviz/projectors/${file}")
+endforeach()
+
+set(tomviz_python_conebeam_modules
+  __init__.py
+  fdk.py
+  filtering.py
+  operator_support.py
+)
+
+file(MAKE_DIRECTORY "${tomviz_python_binary_dir}/tomviz/conebeam")
+foreach(file ${tomviz_python_conebeam_modules})
+  execute_process(COMMAND ${CMAKE_COMMAND} -E ${script_cmd}
+    "${tomviz_SOURCE_DIR}/tomviz/python/tomviz/conebeam/${file}"
+    "${tomviz_python_binary_dir}/tomviz/conebeam/${file}")
 endforeach()
 
 # Autodiscover python reader/writers added to tomviz/python/tomviz/io/formats

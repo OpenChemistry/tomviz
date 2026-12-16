@@ -779,6 +779,8 @@ MainWindow::MainWindow(QWidget* parent, Qt::WindowFlags flags)
     reconstructionMenu->addAction("TV Minimization Method");
   QAction* reconTomoPyGridRecAction =
     reconstructionMenu->addAction("TomoPy Reconstruction");
+  QAction* reconConeBeamFDKAction =
+    reconstructionMenu->addAction("Cone-Beam FDK (X-ray CT)");
 
   // === Simulation submenu ===
   QMenu* simulationMenu =
@@ -898,6 +900,10 @@ MainWindow::MainWindow(QWidget* parent, Qt::WindowFlags flags)
     reconTomoPyGridRecAction, "Reconstruct (TomoPy)",
     readInPythonScript("Recon_tomopy"),
     readInJSONDescription("Recon_tomopy"));
+  new AddPythonTransformReaction(reconConeBeamFDKAction,
+                                 "Reconstruct (Cone-Beam FDK)",
+                                 readInPythonScript("Recon_ConeBeam_FDK"),
+                                 readInJSONDescription("Recon_ConeBeam_FDK"));
 
   new ReconstructionReaction(reconWBP_CAction);
 
