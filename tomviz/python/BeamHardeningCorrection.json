@@ -1,0 +1,175 @@
+{
+  "name": "BeamHardeningCorrection",
+  "label": "Beam Hardening Correction",
+  "description": "Correct beam hardening in cone-beam X-ray projections, before reconstruction.\n\nA lab X-ray source sends a spectrum of energies, and the low ones are absorbed first, so the line integrals grow more slowly than the path through the sample. A uniform material then reconstructs darker in the middle than at its edges (cupping), with dark streaks between dense parts. This maps each line integral p to p + c2 p^2 + c3 p^3.\n\nFit finds the coefficients as in the empirical cupping correction of Kachelriess, Sourbelle and Kalender (Med. Phys. 33:1269, 2006): a thin slab through the middle of the volume is reconstructed, and the coefficients are those that make the main material there most uniform. It suits samples made mostly of one material; parts much denser than that material are left out of the fit, but one polynomial cannot correct two materials at once. The geometry is the one used for Cone-Beam FDK. The table reports the coefficients and the material's spread in the slab before and after (median absolute deviation over the median).\n\nManual applies coefficients you type in, for example those fitted on a uniform phantom scanned with the same source settings and filter.\n\nThe input must be line integrals, -ln(I/I0), for example from flat/dark field correction.",
+  "externalCompatible": false,
+  "inputType": "TiltSeries",
+  "outputType": "TiltSeries",
+  "results": [
+    {
+      "name": "correction",
+      "label": "Beam Hardening Correction",
+      "type": "table"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "mode",
+      "label": "Coefficients",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Fit to This Scan": "fit"
+        },
+        {
+          "Manual": "manual"
+        }
+      ]
+    },
+    {
+      "name": "degree",
+      "label": "Polynomial Degree",
+      "type": "enumeration",
+      "default": 0,
+      "description": "Degree 3 corrects one material more exactly; degree 2 is steadier when other materials are present.",
+      "options": [
+        {
+          "2": 2
+        },
+        {
+          "3": 3
+        }
+      ],
+      "visible_if": "mode == 'fit'"
+    },
+    {
+      "name": "coefficient_2",
+      "label": "Coefficient of p^2",
+      "type": "double",
+      "default": 0.0,
+      "precision": 6,
+      "visible_if": "mode == 'manual'"
+    },
+    {
+      "name": "coefficient_3",
+      "label": "Coefficient of p^3",
+      "type": "double",
+      "default": 0.0,
+      "precision": 6,
+      "visible_if": "mode == 'manual'"
+    },
+    {
+      "name": "geometry_source",
+      "label": "Geometry",
+      "type": "enumeration",
+      "default": 0,
+      "description": "A circular orbit, or per-projection vectors loaded from a file.",
+      "options": [
+        {
+          "Circular Orbit": "circular"
+        },
+        {
+          "Vectors From File": "file"
+        }
+      ],
+      "visible_if": "mode == 'fit'"
+    },
+    {
+      "name": "sod",
+      "label": "Source to Rotation Axis Distance",
+      "description": "Distance from the X-ray source to the rotation axis (SOD), in mm or any length unit used consistently.",
+      "type": "double",
+      "default": 100.0,
+      "minimum": 1e-06,
+      "maximum": 1000000000.0,
+      "precision": 4,
+      "visible_if": "mode == 'fit' and geometry_source == 'circular'"
+    },
+    {
+      "name": "sdd",
+      "label": "Source to Detector Distance",
+      "description": "Distance from the X-ray source to the detector (SDD).",
+      "type": "double",
+      "default": 200.0,
+      "minimum": 1e-06,
+      "maximum": 1000000000.0,
+      "precision": 4,
+      "visible_if": "mode == 'fit' and geometry_source == 'circular'"
+    },
+    {
+      "name": "pixel_size",
+      "label": "Detector Pixel Size",
+      "description": "Detector pixel pitch (as binned), in the same unit as the distances.",
+      "type": "double",
+      "default": 0.1,
+      "minimum": 1e-09,
+      "maximum": 1000000.0,
+      "precision": 6,
+      "visible_if": "mode == 'fit' and geometry_source == 'circular'"
+    },
+    {
+      "name": "offset_u",
+      "label": "Detector Offset Across the Axis (pixels)",
+      "description": "Where the central ray, through the rotation axis and perpendicular to the detector, hits the detector, in pixels from the detector center across the rotation axis (along y; positive toward higher y). Use it to correct an off-center rotation axis, or for offset (half-fan) scans.",
+      "type": "double",
+      "default": 0.0,
+      "precision": 3,
+      "visible_if": "mode == 'fit' and geometry_source == 'circular'"
+    },
+    {
+      "name": "offset_v",
+      "label": "Detector Offset Along the Axis (pixels)",
+      "description": "Where the central ray hits the detector, in pixels from the detector center along the rotation axis (along x; positive toward higher x).",
+      "type": "double",
+      "default": 0.0,
+      "precision": 3,
+      "visible_if": "mode == 'fit' and geometry_source == 'circular'"
+    },
+    {
+      "name": "clockwise",
+      "label": "Reverse Rotation Direction",
+      "description": "Turn this on if the reconstruction comes out mirrored.",
+      "type": "bool",
+      "default": false,
+      "visible_if": "mode == 'fit' and geometry_source == 'circular'"
+    },
+    {
+      "name": "geometry_file",
+      "label": "Geometry Vectors File",
+      "description": "Text file with one row of 12 numbers per projection: source position, detector center, detector u step (across the rotation axis) and v step (along it), as in ASTRA's cone_vec geometry.",
+      "type": "file",
+      "filter": "Geometry files (*.geom *.txt *.csv *.npy)",
+      "visible_if": "mode == 'fit' and geometry_source == 'file'"
+    },
+    {
+      "name": "max_threads",
+      "label": "Maximum Threads",
+      "description": "CPU threads to use at most. Beyond about 4 threads the reconstruction rarely gets faster, since memory bandwidth limits it, and each thread needs its own working memory.",
+      "type": "int",
+      "default": 8,
+      "minimum": 1,
+      "maximum": 1024,
+      "visible_if": "mode == 'fit'"
+    },
+    {
+      "name": "backend",
+      "label": "Compute On",
+      "description": "Automatic uses a GPU when one works (any vendor, through WebGPU; needs the optional wgpu package), else the CPU.",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Automatic": "auto"
+        },
+        {
+          "CPU": "cpu"
+        },
+        {
+          "GPU": "gpu"
+        }
+      ],
+      "visible_if": "mode == 'fit'"
+    }
+  ]
+}
