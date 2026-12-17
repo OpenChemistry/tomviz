@@ -152,15 +152,21 @@ def run_fdk(dataset: Dataset, **kw) -> dict[str, Dataset] | None:
 
 def test_fdk_operator_orientation(marked_phantom: EllipsoidPhantom,
                                   reference: np.ndarray) -> None:
-    # Detector offsets too, so a sign error in passing them on shows
+    # Detector offsets and tilt too, so a sign error in passing them on
+    # shows
     g = ConeGeometry.circular(OP_ANGLES, SOD, SDD, PITCH, PITCH, OP_N_U,
-                              OP_N_V, offset_u=2.0, offset_v=-3.0)
-    ds = make_dataset(marked_phantom.project(g), OP_ANGLES)
-    recon = run_fdk(ds, offset_u=2.0, offset_v=-3.0)['reconstruction']
+                              OP_N_V, offset_u=2.0, offset_v=-3.0, tilt=4.0)
+    stack = marked_phantom.project(g)
+    ds = make_dataset(stack, OP_ANGLES)
+    recon = run_fdk(ds, offset_u=2.0, offset_v=-3.0, tilt=4.0)[
+        'reconstruction']
     vol = recon.active_scalars
     assert vol.shape == (36, 40, 40)
     assert list(recon.spacing) == pytest.approx([0.5, 0.5, 0.5])
     assert rmse(vol, reference) < 0.045
+    direct = fdk(stack.astype(np.float32), g,
+                 VolumeGeometry((36, 40, 40), 0.5), threads=2)
+    assert np.allclose(vol, direct.transpose(0, 2, 1), atol=1e-5)
 
     # The marker must be where it belongs, not at any of its mirror
     # images. World (x, y, z) is tomviz (y, z, x).
