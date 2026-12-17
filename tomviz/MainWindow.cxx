@@ -762,6 +762,8 @@ MainWindow::MainWindow(QWidget* parent, Qt::WindowFlags flags)
     alignmentMenu->addAction("Tilt Axis Alignment (Manual)");
   QAction* shiftRotationCenterAction =
     alignmentMenu->addAction("Shift Rotation Center (Manual)");
+  QAction* calibrateConeBeamAction =
+    alignmentMenu->addAction("Cone-Beam Geometry Calibration (Auto)");
 
   // === Reconstruction submenu ===
   QMenu* reconstructionMenu = m_ui->menuTomography->addMenu("Reconstruction");
@@ -863,6 +865,10 @@ MainWindow::MainWindow(QWidget* parent, Qt::WindowFlags flags)
     autoRotateAlignShiftAction, "Auto Tilt Axis Shift Align",
     readInPythonScript("AutoTiltAxisShiftAlignment"),
     readInJSONDescription("AutoTiltAxisShiftAlignment"));
+  new AddPythonTransformReaction(
+    calibrateConeBeamAction, "Cone-Beam Geometry Calibration",
+    readInPythonScript("CalibrateConeBeamGeometry"),
+    readInJSONDescription("CalibrateConeBeamGeometry"));
 
   new AddPythonTransformReaction(
     autoAlignCCAction, "Auto Tilt Image Align (XCORR)",

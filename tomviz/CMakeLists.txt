@@ -559,6 +559,7 @@ set(python_files
   LabelObjectDistanceFromPrincipalAxis.py
   AutoTiltAxisRotationAlignment.py
   AutoTiltAxisShiftAlignment.py
+  CalibrateConeBeamGeometry.py
   AutoCenterOfMassTiltImageAlignment.py
   AutoCrossCorrelationTiltImageAlignment.py
   PyStackRegImageAlignment.py
@@ -641,6 +642,7 @@ set(json_files
   AutoCrossCorrelationTiltImageAlignment.json
   AutoTiltAxisRotationAlignment.json
   AutoTiltAxisShiftAlignment.json
+  CalibrateConeBeamGeometry.json
   PyStackRegImageAlignment.json
   BinaryThreshold.json
   CircleMask.json
@@ -894,6 +896,7 @@ endforeach()
 
 set(tomviz_python_conebeam_modules
   __init__.py
+  calibration.py
   fdk.py
   filtering.py
   operator_support.py
