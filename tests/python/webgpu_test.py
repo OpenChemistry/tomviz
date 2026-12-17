@@ -11,6 +11,7 @@ import pytest
 from tomviz.conebeam import fdk
 from tomviz.projectors import ConeGeometry, VolumeGeometry, webgpu
 from tomviz.projectors.backproject_cpu import backproject
+from tomviz.projectors.forward_cpu import forward_project
 
 
 def gpu_or_skip() -> webgpu.WebGPUBackprojector:
@@ -44,6 +45,50 @@ def test_gpu_backprojection_matches_cpu(monkeypatch) -> None:
                                atol=1e-4 * np.abs(expected).max())
     assert seen[-1] == pytest.approx(1.0)
     assert gpu.backproject(filtered, g, vg, should_stop=lambda: True) is None
+
+
+def skewed(source_distance: float) -> ConeGeometry:
+    """A skewed detector and a raised source, source_distance from the
+    axis."""
+    g = ConeGeometry.circular(np.arange(0, 360, 15.0), source_distance,
+                              2 * source_distance, 1.2, 1.2, 40, 36)
+    return ConeGeometry.from_astra_vectors(np.concatenate(
+        [g.source + [0, 0, 3], g.det_center, g.det_u + 0.2 * g.det_v,
+         g.det_v], axis=1), 40, 36)
+
+
+@pytest.mark.parametrize('source_distance', [40, 10000])
+def test_gpu_forward_projection_matches_cpu(
+        monkeypatch: pytest.MonkeyPatch, source_distance: float) -> None:
+    gpu = gpu_or_skip()
+    g = skewed(source_distance)
+    # Uneven voxels, an off-center volume with values up to its edges.
+    vg = VolumeGeometry((22, 20, 18), (0.4, 0.5, 0.6),
+                        center=(0.7, -1.3, 0.9))
+    vol = np.random.default_rng(0).random(vg.shape, dtype=np.float32)
+    expected = forward_project(vol, g, vg, threads=2)
+    # Several slabs, and dispatches of a few detector rows.
+    monkeypatch.setattr(webgpu, 'MAX_UPDATES_PER_DISPATCH', 40 * 22 * 5)
+    seen: list[float] = []
+    got = gpu.forward_project(vol, g, vg, slab=5,
+                              progress=lambda d, n: seen.append(d / n))
+    # Measured: 3e-6 of the peak, with the source 40 or 10000 voxels away
+    # (6e-4 for the far one with the rays starting at the source).
+    np.testing.assert_allclose(got, expected, rtol=0,
+                               atol=2e-5 * expected.max())
+    assert seen[-1] == pytest.approx(1.0)
+    assert gpu.forward_project(vol, g, vg, should_stop=lambda: True) is None
+
+
+def test_forward_check_failing_leaves_backprojection_on_the_gpu(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    gpu = gpu_or_skip()
+    monkeypatch.setattr(webgpu, 'gpu_backprojector', lambda: gpu)
+    monkeypatch.setattr(webgpu, 'FORWARD_SHADER', 'not WGSL')
+    assert webgpu.choose_backprojector('auto')[0] == gpu.backproject
+    function, where = webgpu.choose_forward_projector('auto')
+    assert function is forward_project and where.startswith('CPU (')
+    assert webgpu.choose_forward_projector('cpu')[0] is forward_project
 
 
 def test_without_a_gpu_auto_uses_the_cpu(monkeypatch) -> None:
