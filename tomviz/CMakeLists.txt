@@ -570,6 +570,7 @@ set(python_files
   Recon_DFT_constraint.py
   Recon_WBP.py
   Recon_ConeBeam_FDK.py
+  Recon_ConeBeam_SIRT.py
   Recon_ART.py
   Recon_SIRT.py
   Recon_TV_minimization.py
@@ -693,6 +694,7 @@ set(json_files
   Recon_SIRT.json
   Recon_WBP.json
   Recon_ConeBeam_FDK.json
+  Recon_ConeBeam_SIRT.json
   Shift3D.json
   ShiftTiltSeriesRandomly.json
   SwapAxes.json
@@ -881,6 +883,7 @@ endforeach()
 set(tomviz_python_projectors_modules
   __init__.py
   backproject_cpu.py
+  forward_cpu.py
   geometry.py
   webgpu.py
 )
@@ -897,6 +900,7 @@ set(tomviz_python_conebeam_modules
   fdk.py
   filtering.py
   operator_support.py
+  sirt.py
 )
 
 file(MAKE_DIRECTORY "${tomviz_python_binary_dir}/tomviz/conebeam")
