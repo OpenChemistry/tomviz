@@ -9,20 +9,23 @@ releases the GIL in the array arithmetic, so the threads overlap, though
 memory bandwidth limits the gain.
 """
 
+from collections.abc import Callable
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import os
 import threading
 
 import numpy as np
 
+from .geometry import ConeGeometry, VolumeGeometry
 
-def default_threads():
+
+def default_threads() -> int:
     if hasattr(os, 'sched_getaffinity'):
         return max(1, len(os.sched_getaffinity(0)))
     return os.cpu_count() or 1
 
 
-def check_in_front_of_source(P, corners):
+def check_in_front_of_source(P: np.ndarray, corners: np.ndarray) -> None:
     """Raise if any of the box corners (n, 3) is at or behind the source
     for any projection matrix in P. The depth h[2] is linear, so the
     corners decide it for the whole box."""
@@ -34,7 +37,7 @@ def check_in_front_of_source(P, corners):
                          'make the volume smaller')
 
 
-def _bilinear(img, u, v):
+def _bilinear(img: np.ndarray, u: np.ndarray, v: np.ndarray) -> np.ndarray:
     """Sample img (n_v, n_u) at fractional index coordinates; zero outside
     the detector."""
     n_v, n_u = img.shape
@@ -63,7 +66,9 @@ def _bilinear(img, u, v):
 BLOCK_VOXELS = 1 << 18
 
 
-def _backproject_slab(filtered, P, x, y, z, acc, stop):
+def _backproject_slab(filtered: np.ndarray, P: np.ndarray, x: np.ndarray,
+                      y: np.ndarray, z: np.ndarray, acc: np.ndarray,
+                      stop: threading.Event) -> bool:
     """Backproject every projection into acc, the voxels z (nzs,) x y x x,
     a block of voxels at a time. False if stopped."""
     nz = max(1, BLOCK_VOXELS // (len(y) * len(x)))
@@ -77,7 +82,9 @@ def _backproject_slab(filtered, P, x, y, z, acc, stop):
     return True
 
 
-def _backproject_block(filtered, P, x, y, z, acc, stop):
+def _backproject_block(filtered: np.ndarray, P: np.ndarray, x: np.ndarray,
+                       y: np.ndarray, z: np.ndarray, acc: np.ndarray,
+                       stop: threading.Event) -> bool:
     """Add every projection into acc, the voxels z x y x x. False if
     stopped."""
     X = x[None, None, :]
@@ -95,8 +102,12 @@ def _backproject_block(filtered, P, x, y, z, acc, stop):
     return True
 
 
-def backproject(filtered, geom, vol_geom, threads=None, slab=None,
-                progress=None, should_stop=None):
+def backproject(filtered: np.ndarray, geom: ConeGeometry,
+                vol_geom: VolumeGeometry, threads: int | None = None,
+                slab: int | None = None,
+                progress: Callable[[int, int], None] | None = None,
+                should_stop: Callable[[], bool] | None = None
+                ) -> np.ndarray | None:
     """Backproject projections (n_angles, n_v, n_u) into a new
     (n_z, n_y, n_x) float32 volume: each voxel gets the sum over the
     projections of the projection's value where the voxel projects

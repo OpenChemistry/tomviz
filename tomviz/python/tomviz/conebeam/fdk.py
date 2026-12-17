@@ -4,17 +4,25 @@
 ###############################################################################
 """FDK (Feldkamp, Davis and Kress) cone-beam reconstruction."""
 
+from collections.abc import Callable
+
 import numpy as np
 
 from tomviz.projectors import backproject_cpu
+from tomviz.projectors.geometry import ConeGeometry, VolumeGeometry
 from tomviz.projectors.webgpu import choose_backprojector, forget_gpu
 
 from .filtering import offset_padding, pad_detector, preweight_and_filter
 
 
-def fdk(projections, geom, vol_geom=None, filter_name='ram-lak', cutoff=1.0,
-        short_scan='auto', threads=None, progress=None, should_stop=None,
-        log=None, overwrite=False, backend='cpu'):
+def fdk(projections: np.ndarray, geom: ConeGeometry,
+        vol_geom: VolumeGeometry | None = None, filter_name: str = 'ram-lak',
+        cutoff: float = 1.0, short_scan: str | bool = 'auto',
+        threads: int | None = None,
+        progress: Callable[[float], None] | None = None,
+        should_stop: Callable[[], bool] | None = None,
+        log: Callable[[str], None] | None = None, overwrite: bool = False,
+        backend: str = 'cpu') -> np.ndarray | None:
     """Reconstruct a volume from cone-beam line-integral projections.
 
     projections: (n_angles, n_v, n_u) array of -log(I/I0) values.
@@ -53,7 +61,7 @@ def fdk(projections, geom, vol_geom=None, filter_name='ram-lak', cutoff=1.0,
     # on a GPU, which backprojects much faster, a quarter to a half
     share = 0.1 if where.startswith('CPU') else 0.3
 
-    def filter_progress(done, total):
+    def filter_progress(done: int, total: int) -> None:
         if progress is not None:
             progress(share * done / total)
 
@@ -70,7 +78,7 @@ def fdk(projections, geom, vol_geom=None, filter_name='ram-lak', cutoff=1.0,
     if should_stop is not None and should_stop():
         return None
 
-    def bp_progress(done, total):
+    def bp_progress(done: int, total: int) -> None:
         if progress is not None:
             progress(share + (1 - share) * done / total)
 
