@@ -738,6 +738,8 @@ MainWindow::MainWindow(QWidget* parent, Qt::WindowFlags flags)
     preprocessingMenu->addAction("Flat/Dark Field Correction");
   QAction* phaseRetrievalAction =
     preprocessingMenu->addAction("Phase Retrieval (Paganin)");
+  QAction* removeRingArtifactsAction =
+    preprocessingMenu->addAction("Remove Ring Artifacts");
   QAction* stitchHalfAcquisitionAction =
     preprocessingMenu->addAction("Stitch 360-Degree Half-Acquisition");
 
@@ -841,6 +843,10 @@ MainWindow::MainWindow(QWidget* parent, Qt::WindowFlags flags)
     phaseRetrievalAction, "Phase Retrieval (Paganin)",
     readInPythonScript("PhaseRetrievalPaganin"),
     readInJSONDescription("PhaseRetrievalPaganin"));
+  new AddPythonTransformReaction(
+    removeRingArtifactsAction, "Remove Ring Artifacts",
+    readInPythonScript("RemoveRingArtifacts"),
+    readInJSONDescription("RemoveRingArtifacts"));
   new AddPythonTransformReaction(
     stitchHalfAcquisitionAction, "Stitch 360-Degree Half-Acquisition",
     readInPythonScript("StitchHalfAcquisition"),
