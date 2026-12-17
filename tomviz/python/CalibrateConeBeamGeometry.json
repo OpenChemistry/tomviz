@@ -1,0 +1,152 @@
+{
+  "name": "CalibrateConeBeamGeometry",
+  "label": "Cone-Beam Geometry Calibration",
+  "description": "Find two misalignments of a circular cone-beam scan from the scan itself: where the rotation axis falls across the detector (the offset across the axis) and how much the detector is turned in its own plane (the tilt). Enter the results in Cone-Beam FDK.\n\nIt reconstructs a few slices at different heights with FDK for trial values and keeps those that give the sharpest slices. The input must be line integrals, -ln(I/I0), as for Cone-Beam FDK, and the scan should cover 360 degrees. The data is not changed.\n\nThe tilt can only be found when the object shows it: objects with structure spread over the field of view work best.",
+  "externalCompatible": false,
+  "results": [
+    {
+      "name": "geometry",
+      "label": "Geometry",
+      "type": "table"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "sod",
+      "label": "Source to Rotation Axis Distance",
+      "description": "Distance from the X-ray source to the rotation axis (SOD), in mm or any length unit used consistently.",
+      "type": "double",
+      "default": 100.0,
+      "minimum": 1e-06,
+      "maximum": 1000000000.0,
+      "precision": 4
+    },
+    {
+      "name": "sdd",
+      "label": "Source to Detector Distance",
+      "description": "Distance from the X-ray source to the detector (SDD).",
+      "type": "double",
+      "default": 200.0,
+      "minimum": 1e-06,
+      "maximum": 1000000000.0,
+      "precision": 4
+    },
+    {
+      "name": "pixel_size",
+      "label": "Detector Pixel Size",
+      "description": "Detector pixel pitch (as binned), in the same unit as the distances.",
+      "type": "double",
+      "default": 0.1,
+      "minimum": 1e-09,
+      "maximum": 1000000.0,
+      "precision": 6
+    },
+    {
+      "name": "offset_u",
+      "label": "Start: Detector Offset Across the Axis (pixels)",
+      "description": "Where to start the search for the offset across the rotation axis, in pixels (as in Cone-Beam FDK). The search covers the range below on both sides.",
+      "type": "double",
+      "default": 0.0,
+      "precision": 3
+    },
+    {
+      "name": "offset_v",
+      "label": "Detector Offset Along the Axis (pixels)",
+      "description": "Where the central ray hits the detector, in pixels from the detector center along the rotation axis (along x; positive toward higher x). Not searched for: in a circular scan it moves the reconstruction rather than blurring it.",
+      "type": "double",
+      "default": 0.0,
+      "precision": 3
+    },
+    {
+      "name": "tilt",
+      "label": "Start: Detector Tilt (degrees)",
+      "description": "Where to start the search for the detector tilt, in degrees (as in Cone-Beam FDK).",
+      "type": "double",
+      "default": 0.0,
+      "minimum": -10.0,
+      "maximum": 10.0,
+      "precision": 3
+    },
+    {
+      "name": "clockwise",
+      "label": "Reverse Rotation Direction",
+      "description": "Turn this on if the reconstruction comes out mirrored.",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "name": "fit",
+      "label": "Find",
+      "type": "enumeration",
+      "default": 0,
+      "description": "Find both the offset across the axis and the tilt, or only the offset (keeping the tilt given above).",
+      "options": [
+        {
+          "Offset and Tilt": "both"
+        },
+        {
+          "Offset Only": "offset_u"
+        }
+      ]
+    },
+    {
+      "name": "offset_range",
+      "label": "Offset Search Range (pixels)",
+      "description": "How far on either side of the starting offset to search.",
+      "type": "double",
+      "default": 10.0,
+      "minimum": 0.1,
+      "maximum": 10000.0,
+      "precision": 2
+    },
+    {
+      "name": "tilt_range",
+      "label": "Tilt Search Range (degrees)",
+      "description": "How far on either side of the starting tilt to search.",
+      "type": "double",
+      "default": 3.0,
+      "minimum": 0.1,
+      "maximum": 5.0,
+      "precision": 2,
+      "visible_if": "fit == 'both'"
+    },
+    {
+      "name": "binning",
+      "label": "Detector Binning",
+      "description": "Average this many detector pixels in each direction first, which makes each trial faster. 0 picks a factor that leaves about 200 columns.",
+      "type": "int",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 64
+    },
+    {
+      "name": "max_threads",
+      "label": "Maximum Threads",
+      "description": "CPU threads to use at most. Beyond about 4 threads the reconstruction rarely gets faster, since memory bandwidth limits it, and each thread needs its own working memory.",
+      "type": "int",
+      "default": 8,
+      "minimum": 1,
+      "maximum": 1024
+    },
+    {
+      "name": "backend",
+      "label": "Compute On",
+      "description": "Automatic uses a GPU when one works (any vendor, through WebGPU; needs the optional wgpu package), else the CPU.",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Automatic": "auto"
+        },
+        {
+          "CPU": "cpu"
+        },
+        {
+          "GPU": "gpu"
+        }
+      ]
+    }
+  ],
+  "inputType": "TiltSeries",
+  "outputType": "TiltSeries"
+}

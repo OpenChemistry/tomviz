@@ -33,9 +33,12 @@ def load_geometry_vectors(path):
     return vecs
 
 
-def build_geometry(n_angles, n_u, n_v, angles_deg, geometry_source, sod,
-                   sdd, pixel_size, offset_u, offset_v, clockwise,
-                   geometry_file):
+def build_geometry(n_angles: int, n_u: int, n_v: int,
+                   angles_deg: np.ndarray | None, geometry_source: str,
+                   sod: float, sdd: float, pixel_size: float,
+                   offset_u: float, offset_v: float, clockwise: bool,
+                   geometry_file: str | None,
+                   tilt: float = 0.0) -> ConeGeometry:
     """The ConeGeometry the operator parameters describe: a circular
     orbit, or per-projection vectors from a file."""
     if geometry_source == 'file':
@@ -49,7 +52,8 @@ def build_geometry(n_angles, n_u, n_v, angles_deg, geometry_source, sod,
         raise RuntimeError('Every projection needs a tilt angle (degrees)')
     return ConeGeometry.circular(angles_deg, sod, sdd, pixel_size,
                                  pixel_size, n_u, n_v, offset_u=offset_u,
-                                 offset_v=offset_v, clockwise=clockwise)
+                                 offset_v=offset_v, clockwise=clockwise,
+                                 tilt=tilt)
 
 
 def build_volume(geom, volume_size_xy=0, volume_size_axial=0,

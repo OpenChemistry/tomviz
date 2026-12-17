@@ -11,7 +11,8 @@ class ReconConeBeamFDKOperator(tomviz.operators.CancelableOperator):
     def transform(self, dataset: Dataset, geometry_source: str = 'circular',
                   sod: float = 100.0, sdd: float = 200.0,
                   pixel_size: float = 0.1, offset_u: float = 0.0,
-                  offset_v: float = 0.0, clockwise: bool = False,
+                  offset_v: float = 0.0, tilt: float = 0.0,
+                  clockwise: bool = False,
                   geometry_file: str | None = None,
                   filter_name: str = 'ram-lak', short_scan: str = 'auto',
                   volume_size_xy: int = 0, volume_size_axial: int = 0,
@@ -30,7 +31,7 @@ class ReconConeBeamFDKOperator(tomviz.operators.CancelableOperator):
             geom = build_geometry(
                 n_angles, n_u, n_v, dataset.tilt_angles, geometry_source,
                 sod, sdd, pixel_size, offset_u, offset_v, clockwise,
-                geometry_file)
+                geometry_file, tilt)
             vol_geom = build_volume(geom, volume_size_xy, volume_size_axial,
                                     voxel_size)
         except ValueError as e:
@@ -40,11 +41,11 @@ class ReconConeBeamFDKOperator(tomviz.operators.CancelableOperator):
         self.progress.value = 0
         notes = []
 
-        def log(msg):
+        def log(msg: str) -> None:
             notes.append(msg)
             self.progress.message = '; '.join(notes)
 
-        def progress(fraction):
+        def progress(fraction: float) -> None:
             self.progress.value = int(round(100 * fraction))
 
         vol = fdk(projections, geom, vol_geom, filter_name=filter_name,
