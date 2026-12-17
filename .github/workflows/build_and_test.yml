@@ -27,6 +27,14 @@ jobs:
             name: Windows,
             os: windows-latest
           }
+        exclude:
+        # The conda solve for the PyXRF requirements takes hours here and
+        # often hits the 6 hour job limit. Releases use Python 3.14.
+        - python-version: 3.13
+          config: {
+            name: Windows,
+            os: windows-latest
+          }
 
     defaults:
       run:
