@@ -337,6 +337,38 @@ bool GenericHDF5Format::isHyperSpy(const std::string& fileName)
   return reader.isGroup("/Experiments");
 }
 
+bool GenericHDF5Format::isNXtomo(const std::string& fileName)
+{
+  using h5::H5ReadWrite;
+  H5ReadWrite::OpenMode mode = H5ReadWrite::OpenMode::ReadOnly;
+  H5ReadWrite reader(fileName.c_str(), mode);
+
+  auto isTomo = [&reader](const std::string& group) {
+    auto has3D = [&reader](const std::string& path) {
+      return reader.isDataSet(path) && reader.dimensionCount(path) == 3;
+    };
+    return reader.isDataSet(group + "/definition") &&
+           (has3D(group + "/instrument/detector/data") ||
+            has3D(group + "/data/data")) &&
+           (reader.isDataSet(group + "/sample/rotation_angle") ||
+            reader.isDataSet(group + "/data/rotation_angle"));
+  };
+
+  // NXtomo is an entry, or a subentry one level down (Diamond's GDA).
+  for (const auto& entry : reader.children("/")) {
+    const std::string path = "/" + entry;
+    if (!reader.isGroup(path))
+      continue;
+    if (isTomo(path))
+      return true;
+    for (const auto& child : reader.children(path)) {
+      if (reader.isGroup(path + "/" + child) && isTomo(path + "/" + child))
+        return true;
+    }
+  }
+  return false;
+}
+
 bool GenericHDF5Format::readVolume(h5::H5ReadWrite& reader,
                                    const std::string& path, vtkImageData* image,
                                    const QVariantMap& options)

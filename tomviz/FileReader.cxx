@@ -226,9 +226,30 @@ ReadResult readImageData(const QStringList& fileNames,
     }
   }
 
-  // .hspy / .h5 / .nxs — DataExchange / FXI / generic HDF5. NeXus
+  // NeXus NXtomo files go to the Python reader. It gives nothing back
+  // for a scan too big for the memory available, which the HDF5 readers
+  // below can open in part, and the same for any other NeXus file.
+  if ((suffix == "nxs" || suffix == "nx") &&
+      GenericHDF5Format::isNXtomo(fileName.toStdString())) {
+    auto* factory = FileFormatManager::instance().pythonReaderFactory(suffix);
+    if (factory) {
+      auto reader = factory->createReader();
+      auto imageData = reader.read(fileName);
+      if (imageData) {
+        result.imageData = imageData;
+      }
+      if (imageData || !reader.lastReadDeclined()) {
+        // Read, or an error the reader has reported: the file is NXtomo,
+        // so reading it as a plain HDF5 stack would only add confusion.
+        return result;
+      }
+    }
+  }
+
+  // .hspy / .h5 / .nxs / .nx: DataExchange / FXI / generic HDF5. NeXus
   // files are HDF5 underneath, so they go through the same readers.
-  if (suffix == "hspy" || suffix == "h5" || suffix == "nxs") {
+  if (suffix == "hspy" || suffix == "h5" || suffix == "nxs" ||
+      suffix == "nx") {
     QVariantMap hdf5Options = hdf5OptionsFromJson(options);
     const auto fnStd = fileName.toStdString();
     if (GenericHDF5Format::isDataExchange(fnStd)) {
