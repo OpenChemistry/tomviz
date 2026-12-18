@@ -97,6 +97,7 @@ void DataTransformMenu::buildTransforms()
   auto peronaMalikeAnisotropicDiffusionAction =
     filters->addAction("Perona-Malik Anisotropic Diffusion");
   auto medianFilterAction = filters->addAction("Median Filter");
+  auto nonLocalMeansAction = filters->addAction("Non-Local Means");
   auto circleMaskAction = filters->addAction("Circle Mask");
 
   // === Material Analysis submenu ===
@@ -225,6 +226,9 @@ void DataTransformMenu::buildTransforms()
   new AddPythonTransformReaction(
     medianFilterAction, "Median Filter", readInPythonScript("MedianFilter"),
     readInJSONDescription("MedianFilter"));
+  new AddPythonTransformReaction(
+    nonLocalMeansAction, "Non-Local Means", readInPythonScript("NonLocalMeans"),
+    readInJSONDescription("NonLocalMeans"));
   new AddPythonTransformReaction(circleMaskAction, "Circle Mask",
                                  readInPythonScript("CircleMask"),
                                  readInJSONDescription("CircleMask"));
