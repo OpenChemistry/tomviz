@@ -1221,3 +1221,95 @@ def test_hspy_reader_refuses_other_hdf5_files(
 
     assert result.GetNumberOfPoints() == 0
     assert 'no HyperSpy signal' in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------
+# Nikon XT CT scans
+# ---------------------------------------------------------------------------
+
+_XTEKCT = """[XTekCT]
+Name=scan
+SrcToObject=250.0
+SrcToDetector=1000.0
+DetectorPixelsX=4
+DetectorPixelsY=3
+DetectorPixelSizeX=0.2
+DetectorPixelSizeY=0.2
+DetectorOffsetX=0.1
+CentreOfRotationTop={top}
+CentreOfRotationBottom={bottom}
+WhiteLevel=60000.0
+Projections=2
+InitialAngle=10
+AngularStep=90
+"""
+
+
+def _nikon_scan(folder: Path, top: float = -0.5,
+                bottom: float = -0.3) -> str:
+    import tifffile
+
+    (folder / 'scan.xtekct').write_text(_XTEKCT.format(top=top,
+                                                       bottom=bottom))
+    # Three images for two projections: the scanner repeats the first.
+    for i, suffix in enumerate(['tif', 'TIF', 'tif']):
+        frame = 1000 * i + 10 * np.arange(3)[:, None] + np.arange(4)
+        tifffile.imwrite(folder / f'scan_{i + 1:04d}.{suffix}',
+                         frame.astype(np.uint16))
+    return str(folder / 'scan.xtekct')
+
+
+def _nikon_geometry(image_data: vtkImageData) -> dict[str, object]:
+    import json
+
+    array = image_data.GetFieldData().GetAbstractArray('cone_beam_geometry')
+    return json.loads(array.GetValue(0))
+
+
+def test_nikon_reads_projections_and_geometry(tmp_path: Path) -> None:
+    from tomviz.io.formats.nikon import NikonReader
+
+    result = NikonReader().read(_nikon_scan(tmp_path))
+
+    data = _vtk_get_array(result)
+    # (row, column, projection): x along the rotation axis.
+    assert data.shape == (3, 4, 2)
+    assert data[2, 1, 1] == 1021
+    np.testing.assert_allclose(_vtk_get_tilt_angles(result), [10, 100])
+    # The pixel size at the rotation axis: 0.2 mm magnified 4 times.
+    assert result.GetSpacing() == pytest.approx((0.05, 0.05, 0.05))
+    geometry = _nikon_geometry(result)
+    assert (geometry['sod'], geometry['sdd']) == (250.0, 1000.0)
+    # Centre -0.4 mm less detector offset 0.1 mm, in 0.2 mm pixels.
+    assert geometry['offset_u'] == pytest.approx(-2.5)
+    assert geometry['clockwise'] is True
+
+
+def test_nikon_takes_the_centre_from_the_reconstruction_file(
+        tmp_path: Path) -> None:
+    from tomviz.io.formats.nikon import NikonReader
+
+    path = _nikon_scan(tmp_path, top=0.0, bottom=0.0)
+    (tmp_path / 'scan_recon.xtekct').write_text(
+        _XTEKCT.format(top=-2.0, bottom=-1.0))
+    geometry = _nikon_geometry(NikonReader().read(path))
+
+    assert geometry['offset_u'] == pytest.approx((-1.5 - 0.1) / 0.2)
+    assert 'leans -5.0 pixels' in geometry['notes']
+
+    # ObjectOffsetX is at the object: magnified 4 times at the detector.
+    (tmp_path / 'scan_recon.xtekct').write_text(
+        _XTEKCT.format(top=0.0, bottom=0.0) + 'ObjectOffsetX=0.25\n')
+    geometry = _nikon_geometry(NikonReader().read(path))
+
+    assert geometry['offset_u'] == pytest.approx((0.25 * 4 - 0.1) / 0.2)
+
+
+def test_nikon_refuses_missing_projections(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from tomviz.io.formats.nikon import NikonReader
+
+    path = _nikon_scan(tmp_path)
+    (tmp_path / 'scan_0002.TIF').unlink()
+    assert NikonReader().read(path).GetNumberOfPoints() == 0
+    assert '2 projections expected' in capsys.readouterr().out
