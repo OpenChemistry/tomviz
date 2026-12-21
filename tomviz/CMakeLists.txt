@@ -619,6 +619,7 @@ set(python_files
   SegmentParticles.py
   SAM2Segment3D.py
   SAM3Segment3D.py
+  ClassifyVoxels.py
   UnsharpMask.py
   AddConstant.py
   CylindricalCrop.py
@@ -700,6 +701,7 @@ set(json_files
   SegmentParticles.json
   SAM2Segment3D.json
   SAM3Segment3D.json
+  ClassifyVoxels.json
   UnsharpMask.json
   AddConstant.json
   CylindricalCrop.json
