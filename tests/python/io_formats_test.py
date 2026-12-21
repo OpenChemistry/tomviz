@@ -1221,3 +1221,89 @@ def test_hspy_reader_refuses_other_hdf5_files(
 
     assert result.GetNumberOfPoints() == 0
     assert 'no HyperSpy signal' in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------
+# Waygate phoenix CT scans
+# ---------------------------------------------------------------------------
+
+_PCA = """[Geometry]
+FDD=800.0
+FOD=200.0
+VoxelSizeX=0.05
+VoxelSizeY=0.05
+CalibValue=-0.4
+cx=2.5
+cy=1.0
+
+[CT]
+NumberImages=2
+RotationSector=360.0
+
+[Image]
+DimX=4
+DimY=3
+FreeRay=8877
+"""
+
+
+def _waygate_scan(folder: Path, images_in_table: int = 2) -> str:
+    import tifffile
+
+    (folder / 'Plug.pca').write_text(_PCA)
+    table = ['Datos|x Acquisition', 'ImgNr\tRotPos\tU']
+    table += [f'{i + 1}\t{91.0 * i:.3f}\t250' for i in range(images_in_table)]
+    (folder / 'Plug.pcp').write_text('\r\n'.join(table) + '\r\n')
+    for i, suffix in enumerate(['tif', 'TIF']):
+        frame = 1000 * i + 10 * np.arange(3)[:, None] + np.arange(4)
+        tifffile.imwrite(folder / f'Plug{i + 1:05d}.{suffix}',
+                         frame.astype(np.uint16))
+    return str(folder / 'Plug.pca')
+
+
+def _waygate_geometry(image_data: vtkImageData) -> dict[str, object]:
+    import json
+
+    array = image_data.GetFieldData().GetAbstractArray('cone_beam_geometry')
+    return json.loads(array.GetValue(0))
+
+
+def test_waygate_reads_projections_and_geometry(tmp_path: Path) -> None:
+    from tomviz.io.formats.waygate import WaygateReader
+
+    result = WaygateReader().read(_waygate_scan(tmp_path))
+
+    data = _vtk_get_array(result)
+    # (row, column, projection): x along the rotation axis.
+    assert data.shape == (3, 4, 2)
+    assert data[2, 1, 1] == 1021
+    # The rotation positions from the .pcp table.
+    np.testing.assert_allclose(_vtk_get_tilt_angles(result), [0, 91])
+    # The voxel size: the pixel size at the rotation axis.
+    assert result.GetSpacing() == pytest.approx((0.05, 0.05, 0.05))
+    geometry = _waygate_geometry(result)
+    assert (geometry['sod'], geometry['sdd']) == (200.0, 800.0)
+    # The pixel pitch is the voxel size times the magnification FDD / FOD.
+    assert geometry['pixel_size_u'] == pytest.approx(0.2)
+    # cx is 1 pixel right of the centre (1.5), CalibValue adds -0.4.
+    assert geometry['offset_u'] == pytest.approx(0.6)
+    assert geometry['clockwise'] is False
+
+
+def test_waygate_without_full_table_spreads_the_sector(
+        tmp_path: Path) -> None:
+    from tomviz.io.formats.waygate import WaygateReader
+
+    result = WaygateReader().read(_waygate_scan(tmp_path, images_in_table=1))
+
+    np.testing.assert_allclose(_vtk_get_tilt_angles(result), [0, 180])
+
+
+def test_waygate_refuses_missing_projections(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from tomviz.io.formats.waygate import WaygateReader
+
+    path = _waygate_scan(tmp_path)
+    (tmp_path / 'Plug00002.TIF').unlink()
+    assert WaygateReader().read(path).GetNumberOfPoints() == 0
+    assert '2 projections expected' in capsys.readouterr().out
