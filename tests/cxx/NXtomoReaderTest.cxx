@@ -96,6 +96,23 @@ private slots:
     QCOMPARE(criticalMessages, 0);
   }
 
+  // An NXtomo file the reader rejects (3 frames, 2 angles) stops there
+  // with an error, so that no other reader opens its raw frames.
+  void rejectedFilesStopWithAnError()
+  {
+    QString path = write(
+      "bad.nxs",
+      "    g = f.create_group('entry/tomo')\n"
+      "    g['definition'] = 'NXtomo'\n"
+      "    g['instrument/detector/data'] = np.ones((3, 3, 4), np.uint16)\n"
+      "    g['sample/rotation_angle'] = [0.0, 90.0]\n");
+    QVERIFY(!path.isEmpty());
+
+    auto result = readImageData({ path });
+    QVERIFY(!result.imageData);
+    QVERIFY(result.error.contains("bad.nxs"));
+  }
+
   // Other .nxs files are read by the HDF5 reader, as before, without an
   // error message.
   void otherNexusFilesAreReadAsBefore()
@@ -110,6 +127,7 @@ private slots:
     result.imageData->GetDimensions(dims);
     QCOMPARE(dims[0] * dims[1] * dims[2], 60);
     QVERIFY(!result.imageData->GetFieldData()->GetArray("tilt_angles"));
+    QVERIFY(result.error.isEmpty());
     QCOMPARE(criticalMessages, 0);
   }
 

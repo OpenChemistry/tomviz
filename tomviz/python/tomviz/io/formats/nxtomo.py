@@ -178,6 +178,9 @@ def _read(path: str) -> vtkImageData | None:
                                                'x_pixel_size']))
         pixel_v = _length_mm(_first(detector, ['real_y_pixel_size',
                                                'y_pixel_size']))
+        if bool(pixel_u) != bool(pixel_v):
+            print(f'{path}: only one pixel size is usable; it is used for '
+                  'both axes')
         pixel_u = pixel_u or pixel_v
         pixel_v = pixel_v or pixel_u
 

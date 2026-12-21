@@ -1314,6 +1314,20 @@ def test_nxtomo_refuses_angles_that_do_not_match(tmp_path: Path) -> None:
         NXtomoReader().read(str(path))
 
 
+def test_nxtomo_says_when_one_pixel_size_serves_both_axes(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    import h5py
+    from tomviz.io.formats.nxtomo import NXtomoReader
+
+    path = tmp_path / 'scan.nxs'
+    _write_nxtomo(path, [0, 0], [0, 1])
+    with h5py.File(path, 'r+') as f:
+        del f['entry/tomo/instrument/detector/y_pixel_size']
+    result = NXtomoReader().read(str(path))
+    assert result.GetSpacing() == pytest.approx((0.002, 0.002, 0.002))
+    assert 'used for both axes' in capsys.readouterr().out
+
+
 def test_nxtomo_refuses_frames_in_missing_files(tmp_path: Path) -> None:
     import h5py
 

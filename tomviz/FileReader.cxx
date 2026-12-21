@@ -241,6 +241,10 @@ ReadResult readImageData(const QStringList& fileNames,
       if (imageData || !reader.lastReadDeclined()) {
         // Read, or an error the reader has reported: the file is NXtomo,
         // so reading it as a plain HDF5 stack would only add confusion.
+        if (!imageData) {
+          result.error =
+            QString("The NXtomo reader could not read %1").arg(fileName);
+        }
         return result;
       }
     }
