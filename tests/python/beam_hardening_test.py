@@ -79,7 +79,7 @@ def test_fit_removes_cupping(bh: ModuleType) -> None:
     assert cupping(bh, p) < 0.93
     for degree, flat in ((2, 0.015), (3, 0.005)):
         seen: list[float] = []
-        c, before, after = bh.fit(p, geometry(), degree,
+        c, before, after, _ = bh.fit(p, geometry(), degree,
                                   progress=seen.append)
         assert len(c) == degree - 1 and after < before / 5
         assert abs(cupping(bh, bh.powers(p, c)) - 1) < flat
@@ -88,8 +88,8 @@ def test_fit_removes_cupping(bh: ModuleType) -> None:
     rng = np.random.default_rng(0)
     noisy = -np.log(np.maximum(rng.poisson(5e3 * np.exp(-p)), 1) / 5e3)
     noisy = noisy.astype(np.float32)
-    clean, _, _ = bh.fit(p, geometry())
-    c, _, _ = bh.fit(noisy, geometry())
+    clean, *_ = bh.fit(p, geometry())
+    c, *_ = bh.fit(noisy, geometry())
     assert c[0] == pytest.approx(clean[0], rel=0.03)
 
 
@@ -126,12 +126,13 @@ def test_fit_refuses(bh: ModuleType) -> None:
 def test_a_denser_material_is_left_out(bh: ModuleType) -> None:
     p = scan(dense=True)
     assert cupping(bh, p) < 0.9
-    c, before, after = bh.fit(p, geometry())
-    assert after < 0.2 * before
+    c, before, after, denser = bh.fit(p, geometry())
+    assert after < 0.2 * before and 0.03 < denser < 0.1  # the rod: 4 %
     assert abs(cupping(bh, bh.powers(p, c)) - 1) < 0.02
 
 
-def test_operator(bh: ModuleType) -> None:
+def test_operator(bh: ModuleType,
+                  capsys: pytest.CaptureFixture[str]) -> None:
     p = scan()
     op = load_operator_class(bh)
 
@@ -153,11 +154,11 @@ def test_operator(bh: ModuleType) -> None:
 
         ds = dataset()
         out = op.transform(ds, sod=200.0, sdd=400.0, pixel_size=0.4)
-        c2, c3, before, after = out['correction'][1][0]
+        c2, c3, before, after, denser = out['correction'][1][0]
         np.testing.assert_allclose(
             np.moveaxis(ds.active_scalars, 2, 0),
             bh.powers(p, [c2]), rtol=1e-6)
-        assert c3 == 0 and after < before / 5
+        assert c3 == 0 and after < before / 5 and denser == 0
 
         ds = dataset()
         op._operator_wrapper._canceled = True
@@ -171,3 +172,11 @@ def test_operator(bh: ModuleType) -> None:
             op.transform(ds, mode='guess')
         with pytest.raises(RuntimeError, match='fall'):
             op.transform(ds, mode='manual', coefficient_2=-0.5)
+
+        # A warning when much of the sample is denser than the material
+        p = scan(dense=True)  # the rod: 4 % of the area, measured 6 %
+        for limit, warned in ((0.1, False), (0.03, True)):
+            with patch.object(bh, 'WARN_DENSER', limit):
+                op.transform(dataset(), sod=200.0, sdd=400.0,
+                             pixel_size=0.4)
+            assert ('extrapolated' in capsys.readouterr().out) == warned

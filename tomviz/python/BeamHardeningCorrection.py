@@ -38,6 +38,9 @@ FIT_SIZE = 256
 EDGE = 4
 DENSER = 1.3
 MIN_VOXELS = 1000
+# Above this share of the sample denser than the fitted material, the
+# operator warns: the correction is extrapolated there
+WARN_DENSER = 0.05
 # The basis images are low-passed: noise in p^2 follows the noise in p,
 # and an unfiltered fit would cancel noise instead of cupping
 FIT_FILTER = 'hann'
@@ -114,12 +117,14 @@ def fit(projections: np.ndarray, geom: ConeGeometry, degree: int = 2,
         threads: int | None = None, backend: str = 'cpu',
         progress: Callable[[float], None] | None = None,
         should_stop: Callable[[], bool] | None = None
-        ) -> tuple[list[float], float, float] | None:
+        ) -> tuple[list[float], float, float, float] | None:
     """Fit [c2, ...] (up to degree) to (n_angles, n_v, n_u) projections.
     Returns them with the spread of the material in the fit slab before
-    and after, as the median absolute deviation over the median; None if
-    stopped. Raises ValueError if it cannot fit, or if the correction
-    would not grow with the attenuation over all the projections."""
+    and after, as the median absolute deviation over the median, and the
+    share of the sample there denser than DENSER times the material (the
+    correction is extrapolated for it); None if stopped. Raises
+    ValueError if it cannot fit, or if the correction would not grow with
+    the attenuation over all the projections."""
     if degree not in DEGREES:
         raise ValueError(f'Degree {degree}: choose 2 or 3')
     cropped, slab, rows = fit_slab(geom)
@@ -152,6 +157,7 @@ def fit(projections: np.ndarray, geom: ConeGeometry, degree: int = 2,
     f1 = basis[0]
     level = material_level(f1)
     inner = np.zeros(f1.shape, dtype=bool)
+    denser = 0.0
     if level is not None:
         material = f1 > level / 2
         # The field of view is the disk the slab is drawn around
@@ -163,6 +169,8 @@ def fit(projections: np.ndarray, geom: ConeGeometry, degree: int = 2,
                              'so its projections are cut off; the fit '
                              'needs the whole sample in view')
         material &= r < n / 2 - 2
+        denser = float((material & (f1 > DENSER * level)).sum() /
+                       max(1, material.sum()))
         inner = scipy.ndimage.binary_erosion(material, plane,
                                              iterations=EDGE)
         # Denser parts, and the streaks around them
@@ -188,7 +196,7 @@ def fit(projections: np.ndarray, geom: ConeGeometry, degree: int = 2,
         raise ValueError('No correction found that makes the material more '
                          'uniform; the data may be too noisy, or hold '
                          'several materials. Type in coefficients instead')
-    return coefficients, before, after
+    return coefficients, before, after, denser
 
 
 class BeamHardeningCorrectionOperator(tomviz.operators.CancelableOperator):
@@ -217,7 +225,7 @@ class BeamHardeningCorrectionOperator(tomviz.operators.CancelableOperator):
         def progress(fraction: float) -> None:
             self.progress.value = int(round(90 * fraction))
 
-        before = after = float('nan')
+        before = after = denser = float('nan')
         if mode == 'manual':
             coefficients = [coefficient_2, coefficient_3]
             reach = float(np.nanmax(np.abs(scalars)))
@@ -243,7 +251,12 @@ class BeamHardeningCorrectionOperator(tomviz.operators.CancelableOperator):
                 raise RuntimeError(str(e)) from e
             if result is None:
                 return None
-            coefficients, before, after = result
+            coefficients, before, after, denser = result
+            if denser > WARN_DENSER:
+                print(f'Warning: {100 * denser:.0f} % of the sample is '
+                      f'more than {DENSER} times as dense as the material '
+                      'the correction was fitted on; it is extrapolated '
+                      'there, and may under- or overcorrect it')
             coefficients += [0.0] * (2 - len(coefficients))
         self.progress.message = 'Correcting the projections'
         corrected = np.empty(scalars.shape, dtype=np.float32, order='F')
@@ -256,6 +269,8 @@ class BeamHardeningCorrectionOperator(tomviz.operators.CancelableOperator):
 
         table = tomviz.utils.make_spreadsheet(
             ['Coefficient of p^2', 'Coefficient of p^3',
-             'Spread Before (%)', 'Spread After (%)'],
-            np.array([[*coefficients, 100 * before, 100 * after]]))
+             'Spread Before (%)', 'Spread After (%)',
+             'Denser Than Fitted (%)'],
+            np.array([[*coefficients, 100 * before, 100 * after,
+                       100 * denser]]))
         return {'correction': table}
