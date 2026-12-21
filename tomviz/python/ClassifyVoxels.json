@@ -1,0 +1,52 @@
+{
+  "name": "ClassifyVoxels",
+  "label": "Classify Voxels",
+  "description": "Label every voxel from a few labeled examples, as ilastik's pixel classification and Fiji's Trainable Weka Segmentation do. The training labels are a second dataset of the same size: a label map in which most voxels are 0 (unlabeled) and a few voxels of each class carry its number, for example strokes made in another program and opened here. A random forest learns from those voxels and labels the rest. Each voxel is described by its value and, at scales of 1, 2, 4 ... voxels up to the largest scale, the smoothed value, the gradient magnitude, the Laplacian and the eigenvalues of the Hessian, so classes may differ in texture and shape as well as brightness. Needs scikit-learn in Tomviz's Python environment.",
+  "externalCompatible": false,
+  "children": [
+    {
+      "name": "label_map",
+      "label": "Label Map",
+      "type": "label_map"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "labels",
+      "label": "Training Labels",
+      "description": "A label map of the same size as the volume: 0 for unlabeled voxels, and a number per class (1, 2, ...) on the voxels labeled by hand. At least two classes.",
+      "type": "dataset"
+    },
+    {
+      "name": "largest_scale",
+      "label": "Largest Scale (voxels)",
+      "description": "The widest neighborhood the features look at, as a Gaussian's sigma. Larger scales see coarser structure and texture, and take longer.",
+      "type": "double",
+      "default": 4.0,
+      "minimum": 1.0,
+      "maximum": 16.0,
+      "precision": 1,
+      "step": 1.0
+    },
+    {
+      "name": "trees",
+      "label": "Trees",
+      "description": "Trees in the random forest. More are steadier and slower.",
+      "type": "int",
+      "default": 100,
+      "minimum": 1,
+      "maximum": 1000
+    },
+    {
+      "name": "max_threads",
+      "label": "Maximum Threads",
+      "description": "Threads for training and labeling.",
+      "type": "int",
+      "default": 8,
+      "minimum": 1,
+      "maximum": 256
+    }
+  ],
+  "inputType": "ImageData",
+  "outputType": "LabelMap"
+}

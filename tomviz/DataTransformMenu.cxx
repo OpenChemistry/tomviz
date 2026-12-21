@@ -307,6 +307,7 @@ void DataTransformMenu::buildSegmentation()
     machineLearning->addAction("SAM 2 Segmentation (3D)");
   auto sam3SegmentAction =
     machineLearning->addAction("SAM 3 Segmentation (3D)");
+  auto classifyVoxelsAction = machineLearning->addAction("Classify Voxels");
 
   new AddPythonTransformReaction(
     customPythonITKAction, "Custom ITK Transform",
@@ -370,6 +371,9 @@ void DataTransformMenu::buildSegmentation()
     sam3SegmentAction, "SAM 3 Segmentation (3D)",
     readInPythonScript("SAM3Segment3D"),
     readInJSONDescription("SAM3Segment3D"));
+  new AddPythonTransformReaction(classifyVoxelsAction, "Classify Voxels",
+                                 readInPythonScript("ClassifyVoxels"),
+                                 readInJSONDescription("ClassifyVoxels"));
 }
 
 void DataTransformMenu::updateActions() {}
