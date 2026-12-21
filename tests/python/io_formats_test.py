@@ -1221,3 +1221,95 @@ def test_hspy_reader_refuses_other_hdf5_files(
 
     assert result.GetNumberOfPoints() == 0
     assert 'no HyperSpy signal' in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------
+# Bruker SkyScan scans
+# ---------------------------------------------------------------------------
+
+_SKYSCAN_LOG = """[System]
+Camera Pixel Size (um)=   10.0
+CameraXYRatio=1.0
+[Acquisition]
+Filename Prefix=grain
+Number Of Files=  3
+Number of Rows= 3
+Number of Columns= 4
+Camera binning=2x2
+Object to Source (mm)=100.0
+Camera to Source (mm)=250.0
+Optical Axis (line)= 0
+Rotation Step (deg)=0.500
+Rotation Direction=CW
+Flat Field Correction=ON
+Image Rotation=-0.1100
+"""
+
+
+def _skyscan_scan(folder: Path) -> str:
+    import tifffile
+
+    (folder / 'grain.log').write_text(_SKYSCAN_LOG)
+    for i in range(2):
+        frame = 1000 * i + 10 * np.arange(3)[:, None] + np.arange(4)
+        tifffile.imwrite(folder / f'grain{i:04d}.tif',
+                         frame.astype(np.uint16))
+    # Other images with the same prefix, as the scanner writes them.
+    tifffile.imwrite(folder / 'grain_arc.tif', np.zeros((3, 4), np.uint16))
+    return str(folder / 'grain.log')
+
+
+def _skyscan_geometry(image_data: vtkImageData) -> dict[str, object]:
+    import json
+
+    array = image_data.GetFieldData().GetAbstractArray('cone_beam_geometry')
+    return json.loads(array.GetValue(0))
+
+
+def test_skyscan_reads_projections_and_geometry(tmp_path: Path) -> None:
+    from tomviz.io.formats.skyscan import SkyScanReader
+
+    result = SkyScanReader().read(_skyscan_scan(tmp_path))
+
+    data = _vtk_get_array(result)
+    # (row, column, projection): x along the rotation axis.
+    assert data.shape == (3, 4, 2)
+    assert data[2, 1, 1] == 1021
+    np.testing.assert_allclose(_vtk_get_tilt_angles(result), [0, 0.5])
+    # The pixel size at the rotation axis: 0.02 mm magnified 2.5 times.
+    assert result.GetSpacing() == pytest.approx((0.008, 0.008, 0.008))
+    geometry = _skyscan_geometry(result)
+    # 10 um camera pixels, binned 2x2.
+    assert geometry['pixel_size_u'] == pytest.approx(0.02)
+    # Optical axis on row 0, one row above the centre.
+    assert geometry['offset_v'] == pytest.approx(-1.0)
+    assert geometry['clockwise'] is True
+    assert geometry['flat_field_corrected'] is True
+    assert 'Image Rotation = -0.11 degrees' in geometry['notes']
+
+
+def test_skyscan_reads_bmp_through_the_palette(tmp_path: Path) -> None:
+    from PIL import Image
+
+    from tomviz.io.formats.skyscan import SkyScanReader
+
+    path = _skyscan_scan(tmp_path)
+    for i in range(2):
+        (tmp_path / f'grain{i:04d}.tif').unlink()
+        image = Image.fromarray(np.full((3, 4), i, np.uint8), 'P')
+        # Index i is grey 10 * i + 5.
+        image.putpalette([10 * k + 5 for k in range(25) for _ in range(3)])
+        image.save(tmp_path / f'grain{i:04d}.bmp')
+    data = _vtk_get_array(SkyScanReader().read(path))
+
+    assert data[0, 0, :].tolist() == [5, 15]
+
+
+def test_skyscan_refuses_other_log_files(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from tomviz.io.formats.skyscan import SkyScanReader
+
+    (tmp_path / 'build.log').write_text('[Build]\nResult=OK\n')
+    result = SkyScanReader().read(str(tmp_path / 'build.log'))
+    assert result.GetNumberOfPoints() == 0
+    assert 'not a Bruker SkyScan scan log' in capsys.readouterr().out
