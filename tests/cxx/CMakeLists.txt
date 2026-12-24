@@ -81,6 +81,7 @@ add_cxx_qtest(RecordedPlane)
 add_cxx_qtest(MrcReload)
 add_cxx_qtest(VeloxReader PYTHONPATH ${_pythonpath})
 add_cxx_qtest(HyperSpyReader PYTHONPATH ${_pythonpath})
+add_cxx_qtest(NXtomoReader PYTHONPATH ${_pythonpath})
 add_cxx_qtest(PtychoWorkflow PYTHONPATH ${_pythonpath})
 # initTestCase downloads the test data; QtTest aborts any test function
 # after five minutes unless told otherwise, and a slow mirror can take

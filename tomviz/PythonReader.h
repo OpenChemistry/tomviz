@@ -21,8 +21,13 @@ public:
   PythonReader();
   vtkSmartPointer<vtkImageData> read(QString);
 
+  // Whether the last read() returned None: the reader passed the file on
+  // to the other readers, without an error.
+  bool lastReadDeclined() const { return m_declined; }
+
 private:
   Python::Object m_instance;
+  bool m_declined = false;
 };
 
 class PythonReaderFactory

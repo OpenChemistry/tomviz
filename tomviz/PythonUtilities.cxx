@@ -121,6 +121,11 @@ bool Python::Object::isBool() const
   return PyBool_Check(m_smartPyObject->GetPointer());
 }
 
+bool Python::Object::isNone() const
+{
+  return m_smartPyObject->GetPointer() == Py_None;
+}
+
 bool Python::Object::isString() const
 {
   return PyUnicode_Check(m_smartPyObject->GetPointer());

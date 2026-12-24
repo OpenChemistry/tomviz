@@ -1221,3 +1221,125 @@ def test_hspy_reader_refuses_other_hdf5_files(
 
     assert result.GetNumberOfPoints() == 0
     assert 'no HyperSpy signal' in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------
+# NeXus NXtomo
+# ---------------------------------------------------------------------------
+
+def _write_nxtomo(path: Path, keys: list[int], angles: list[float],
+                  control: list[int] | None = None) -> None:
+    import h5py
+
+    with h5py.File(path, 'w') as f:
+        g = f.create_group('entry/tomo')
+        g['definition'] = 'NXtomo'
+        frames = 1000 * np.arange(len(keys))[:, None, None] + \
+            10 * np.arange(3)[:, None] + np.arange(4)
+        # Big-endian, as some detectors write it.
+        g['instrument/detector/data'] = frames.astype('>u2')
+        g['instrument/detector/image_key'] = np.array(keys)
+        if control is not None:
+            g['instrument/detector/image_key_control'] = np.array(control)
+        g['instrument/detector/x_pixel_size'] = 2e-6
+        g['instrument/detector/x_pixel_size'].attrs['units'] = 'm'
+        g['instrument/detector/y_pixel_size'] = 3.0
+        g['instrument/detector/y_pixel_size'].attrs['units'] = '\u03bcm'
+        g['sample/rotation_angle'] = np.array(angles)
+        g['sample/rotation_angle'].attrs['units'] = 'rad'
+
+
+def test_nxtomo_reads_the_projections(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from tomviz.io.formats.nxtomo import NXtomoReader
+
+    path = tmp_path / 'scan.nxs'
+    # Two darks, a projection, a flat, a projection.
+    _write_nxtomo(path, [2, 2, 0, 1, 0], [0, 0, 0, 0, np.pi / 2])
+    result = NXtomoReader().read(str(path))
+
+    data = _vtk_get_array(result)
+    # (row, column, projection): x along the rotation axis.
+    assert data.shape == (3, 4, 2)
+    assert data.dtype == np.uint16
+    assert data[2, 1, 1] == 4021
+    np.testing.assert_allclose(_vtk_get_tilt_angles(result), [0, 90])
+    assert result.GetSpacing() == pytest.approx((0.003, 0.002, 0.002))
+    assert '1 flat and 2 dark frames are not opened' in capsys.readouterr().out
+
+
+def test_nxtomo_leaves_out_alignment_frames(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str]) -> None:
+    from tomviz.io.formats import nxtomo
+
+    # One frame per block read.
+    monkeypatch.setattr(nxtomo, 'BLOCK_BYTES', 1)
+    path = tmp_path / 'scan.nx'
+    # ESRF's image_key calls the alignment frames (-1) projections.
+    _write_nxtomo(path, [0, 1, 0, 0, 0], [0, 0, 1, 2, 0],
+                  control=[0, 1, 0, 0, -1])
+    result = nxtomo.NXtomoReader().read(str(path))
+
+    data = _vtk_get_array(result)
+    assert data[0, 0, :].tolist() == [0, 2000, 3000]
+    assert '1 alignment frames left out' in capsys.readouterr().out
+
+
+def test_nxtomo_passes_on_other_and_too_big_files(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import h5py
+
+    from tomviz.conebeam import operator_support
+    from tomviz.io.formats.nxtomo import NXtomoReader
+
+    path = tmp_path / 'other.nxs'
+    with h5py.File(path, 'w') as f:
+        f['entry/definition'] = 'NXxas'
+        f['entry/data/data'] = np.zeros((2, 3, 4))
+    assert NXtomoReader().read(str(path)) is None
+
+    # The HDF5 reader can open part of a scan that does not fit.
+    _write_nxtomo(path, [0, 0], [0, 1])
+    monkeypatch.setattr(operator_support, 'available_memory', lambda: 10)
+    assert NXtomoReader().read(str(path)) is None
+
+
+def test_nxtomo_refuses_angles_that_do_not_match(tmp_path: Path) -> None:
+    from tomviz.io.formats.nxtomo import NXtomoReader
+
+    path = tmp_path / 'scan.nxs'
+    _write_nxtomo(path, [0, 0, 0], [0, 1])
+    with pytest.raises(ValueError, match='3 frames, but 3 image keys and 2'):
+        NXtomoReader().read(str(path))
+
+
+def test_nxtomo_says_when_one_pixel_size_serves_both_axes(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    import h5py
+    from tomviz.io.formats.nxtomo import NXtomoReader
+
+    path = tmp_path / 'scan.nxs'
+    _write_nxtomo(path, [0, 0], [0, 1])
+    with h5py.File(path, 'r+') as f:
+        del f['entry/tomo/instrument/detector/y_pixel_size']
+    result = NXtomoReader().read(str(path))
+    assert result.GetSpacing() == pytest.approx((0.002, 0.002, 0.002))
+    assert 'used for both axes' in capsys.readouterr().out
+
+
+def test_nxtomo_refuses_frames_in_missing_files(tmp_path: Path) -> None:
+    import h5py
+
+    from tomviz.io.formats.nxtomo import NXtomoReader
+
+    layout = h5py.VirtualLayout((2, 3, 4), np.uint16)
+    layout[:] = h5py.VirtualSource('raw.h5', 'frames', (2, 3, 4))
+    path = tmp_path / 'scan.nx'
+    with h5py.File(path, 'w') as f:
+        g = f.create_group('entry')
+        g['definition'] = 'NXtomo'
+        g.create_virtual_dataset('instrument/detector/data', layout)
+        g['sample/rotation_angle'] = [0.0, 1.0]
+    with pytest.raises(ValueError, match='not next to it: raw.h5'):
+        NXtomoReader().read(str(path))
