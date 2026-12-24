@@ -592,6 +592,7 @@ set(python_files
   GradientMagnitude2D_Sobel.py
   LaplaceFilter.py
   GaussianFilter.py
+  BilateralFilter.py
   GaussianFilterTiltSeries.py
   PeronaMalikAnisotropicDiffusion.py
   MedianFilter.py
@@ -672,6 +673,7 @@ set(json_files
   DeleteSlices.json
   FFT_AbsLog.json
   GaussianFilter.json
+  BilateralFilter.json
   GaussianFilterTiltSeries.json
   RemoveBadPixelsTiltSeries.json
   Subtract_TiltSer_Background.json

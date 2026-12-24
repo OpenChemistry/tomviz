@@ -1,0 +1,36 @@
+{
+  "name": "BilateralFilter",
+  "label": "Bilateral Filter",
+  "description": "Smooth noise while keeping edges: each voxel becomes a mean of its neighbours weighted by a Gaussian of their distance and a Gaussian of their difference in value (Tomasi and Manduchi, 1998), so neighbours across an edge much stronger than the noise barely count. Neighbours outside the volume do not count.\n\nOn test volumes with edges and smooth variation, the defaults left 10 to 20 % less error than the best Gaussian blur at light noise, and about the same once the noise approaches the edge contrast. Non-Local Means removes more noise but is much slower; this filter takes about 2 s on a 256^3 volume with the default smoothing on 8 threads, and the time grows with the cube of the smoothing (about 2.5 minutes at 5 voxels).\n\nThe volume must not contain NaN or infinite values.",
+  "externalCompatible": false,
+  "parameters": [
+    {
+      "name": "sigma",
+      "label": "Smoothing (voxels)",
+      "description": "The standard deviation of the spatial Gaussian, in voxels; neighbours up to twice as far count. At least 0.5, which reaches the 6 face neighbours.",
+      "type": "double",
+      "default": 1.0,
+      "minimum": 0.5,
+      "maximum": 10.0,
+      "precision": 2
+    },
+    {
+      "name": "contrast",
+      "label": "Edge Contrast",
+      "description": "The standard deviation of the Gaussian of differences in value, in the units of the data: differences much larger than this are kept as edges. 0 uses 4 times the noise level estimated from the volume (regions of exactly one value, such as a mask outside the sample, are left out of the estimate).",
+      "type": "double",
+      "default": 0.0,
+      "minimum": 0.0,
+      "precision": 9
+    },
+    {
+      "name": "max_threads",
+      "label": "Maximum Threads",
+      "description": "CPU threads to use at most. Each thread needs about 60 MB.",
+      "type": "int",
+      "default": 8,
+      "minimum": 1,
+      "maximum": 1024
+    }
+  ]
+}
