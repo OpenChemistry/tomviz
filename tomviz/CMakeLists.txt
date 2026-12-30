@@ -881,6 +881,7 @@ endforeach()
 set(tomviz_python_projectors_modules
   __init__.py
   backproject_cpu.py
+  forward_cpu.py
   geometry.py
   webgpu.py
 )
