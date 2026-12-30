@@ -1,3 +1,5 @@
+from types import ModuleType
+
 import numpy as np
 import pytest
 
@@ -7,12 +9,12 @@ from tomviz_pipeline.dataset import LegacyDataset as Dataset
 
 
 @pytest.fixture(scope='module')
-def rings():
+def rings() -> ModuleType:
     return load_operator_module('RemoveRingArtifacts')
 
 
 @pytest.fixture(scope='module')
-def scan():
+def scan() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """(angle, v, u) line integrals of a blob circling the axis, and the
     same with stripes (small gain errors) and two dead pixel columns."""
     rng = np.random.default_rng(0)
@@ -31,11 +33,13 @@ def scan():
     return clean.astype(np.float32), bad.astype(np.float32), dead
 
 
-def rms(a):
-    return np.sqrt(np.mean(a ** 2))
+def rms(a: np.ndarray) -> float:
+    return float(np.sqrt(np.mean(a ** 2)))
 
 
-def test_removes_stripes_and_leaves_clean_data(rings, scan):
+def test_removes_stripes_and_leaves_clean_data(
+        rings: ModuleType,
+        scan: tuple[np.ndarray, np.ndarray, np.ndarray]) -> None:
     clean, bad, dead = scan
     # Measured: 0.073 before, 0.0051 after, 0.0028 on clean data.
     assert rms(rings.remove_rings(bad) - clean) < 0.1 * rms(bad - clean)
@@ -44,7 +48,7 @@ def test_removes_stripes_and_leaves_clean_data(rings, scan):
     assert not rings.find_dead_pixels(clean).any()
 
 
-def test_sorting_over_angle(rings):
+def test_sorting_over_angle(rings: ModuleType) -> None:
     # Every column holds the same values in a different angular order, so
     # only after sorting do neighbouring columns differ by their stripe.
     # Measured: 0.080 before, 0.029 after, 0.21 without the sort.
@@ -55,9 +59,11 @@ def test_sorting_over_angle(rings):
     assert rms(out - clean) < 0.5 * rms(offset)
 
 
-def test_threads_progress_cancel_and_nan(rings, scan):
+def test_threads_progress_cancel_and_nan(
+        rings: ModuleType,
+        scan: tuple[np.ndarray, np.ndarray, np.ndarray]) -> None:
     _, bad, _ = scan
-    seen = []
+    seen: list[float] = []
     np.testing.assert_array_equal(rings.remove_rings(bad, threads=1),
                                   rings.remove_rings(bad, threads=4,
                                                      progress=seen.append))
@@ -67,7 +73,8 @@ def test_threads_progress_cancel_and_nan(rings, scan):
         rings.remove_rings(np.where(bad == bad.max(), np.nan, bad))
 
 
-def test_operator(rings, scan):
+def test_operator(rings: ModuleType,
+                  scan: tuple[np.ndarray, np.ndarray, np.ndarray]) -> None:
     # Tomviz tilt series are (x along the tilt axis, y across it, angle).
     _, bad, _ = scan
     ds = Dataset({'scalars': np.asfortranarray(np.moveaxis(bad, 0, 2))})
