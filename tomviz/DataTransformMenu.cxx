@@ -272,12 +272,15 @@ void DataTransformMenu::buildSegmentation()
   // === Thresholding submenu ===
   QMenu* thresholding = menu->addMenu("Thresholding");
   auto binaryThresholdAction = thresholding->addAction("Binary Threshold");
+  auto hysteresisThresholdAction =
+    thresholding->addAction("Hysteresis Threshold");
   auto otsuMultipleThresholdAction =
     thresholding->addAction("Otsu Multiple Threshold");
   auto adaptiveThresholdAction =
     thresholding->addAction("Adaptive Threshold");
   auto connectedComponentsAction =
     thresholding->addAction("Connected Components");
+  auto separateObjectsAction = thresholding->addAction("Separate Objects");
   auto removeLabelsAction = thresholding->addAction("Remove Labels");
 
   // === Morphology submenu ===
@@ -286,6 +289,7 @@ void DataTransformMenu::buildSegmentation()
   auto binaryErodeAction = morphology->addAction("Binary Erode");
   auto binaryOpenAction = morphology->addAction("Binary Open");
   auto binaryCloseAction = morphology->addAction("Binary Close");
+  auto fillHolesAction = morphology->addAction("Fill Holes");
   auto binaryMinMaxCurvatureFlowAction =
     morphology->addAction("Binary MinMax Curvature Flow");
 
@@ -317,6 +321,10 @@ void DataTransformMenu::buildSegmentation()
                                  readInPythonScript("BinaryThreshold"),
                                  readInJSONDescription("BinaryThreshold"));
   new AddPythonTransformReaction(
+    hysteresisThresholdAction, "Hysteresis Threshold",
+    readInPythonScript("HysteresisThreshold"),
+    readInJSONDescription("HysteresisThreshold"));
+  new AddPythonTransformReaction(
     otsuMultipleThresholdAction, "Otsu Multiple Threshold",
     readInPythonScript("OtsuMultipleThreshold"),
     readInJSONDescription("OtsuMultipleThreshold"));
@@ -328,6 +336,9 @@ void DataTransformMenu::buildSegmentation()
     connectedComponentsAction, "Connected Components",
     readInPythonScript("ConnectedComponents"),
     readInJSONDescription("ConnectedComponents"));
+  new AddPythonTransformReaction(separateObjectsAction, "Separate Objects",
+                                 readInPythonScript("SeparateObjects"),
+                                 readInJSONDescription("SeparateObjects"));
   new AddPythonTransformReaction(removeLabelsAction, "Remove Labels",
                                  readInPythonScript("RemoveLabels"),
                                  readInJSONDescription("RemoveLabels"));
@@ -343,6 +354,9 @@ void DataTransformMenu::buildSegmentation()
   new AddPythonTransformReaction(
     binaryCloseAction, "Binary Close", readInPythonScript("BinaryClose"),
     readInJSONDescription("BinaryClose"));
+  new AddPythonTransformReaction(fillHolesAction, "Fill Holes",
+                                 readInPythonScript("FillHoles"),
+                                 readInJSONDescription("FillHoles"));
   new AddPythonTransformReaction(
     binaryMinMaxCurvatureFlowAction, "Binary MinMax Curvature Flow",
     readInPythonScript("BinaryMinMaxCurvatureFlow"),

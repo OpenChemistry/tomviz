@@ -535,8 +535,9 @@ set(exec_sources
 
 set(python_files
   AddPoissonNoise.py
-  BinaryThreshold.py
   AdaptiveThreshold.py
+  BinaryThreshold.py
+  HysteresisThreshold.py
   CircleMask.py
   CombineDatasets.py
   FourierFilter.py
@@ -544,6 +545,7 @@ set(python_files
   FourierMask.py
   ImageMath.py
   ConnectedComponents.py
+  SeparateObjects.py
   RemoveLabels.py
   ClipEdges.py
   OtsuMultipleThreshold.py
@@ -551,6 +553,7 @@ set(python_files
   BinaryErode.py
   BinaryOpen.py
   BinaryClose.py
+  FillHoles.py
   DummyMolecule.py
   DeconvolutionDenoise.py
   SimilarityMetrics.py
@@ -643,8 +646,9 @@ set(json_files
   AutoTiltAxisRotationAlignment.json
   AutoTiltAxisShiftAlignment.json
   PyStackRegImageAlignment.json
-  BinaryThreshold.json
   AdaptiveThreshold.json
+  BinaryThreshold.json
+  HysteresisThreshold.json
   CircleMask.json
   CombineDatasets.json
   FourierFilter.json
@@ -652,6 +656,7 @@ set(json_files
   FourierMask.json
   ImageMath.json
   ConnectedComponents.json
+  SeparateObjects.json
   RemoveLabels.json
   ClipEdges.json
   ClearVolume.json
@@ -660,6 +665,7 @@ set(json_files
   BinaryErode.json
   BinaryOpen.json
   BinaryClose.json
+  FillHoles.json
   DummyMolecule.json
   DeconvolutionDenoise.json
   SimilarityMetrics.json
@@ -883,6 +889,7 @@ endforeach()
 set(tomviz_python_projectors_modules
   __init__.py
   backproject_cpu.py
+  forward_cpu.py
   geometry.py
   webgpu.py
 )
