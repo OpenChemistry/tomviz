@@ -626,6 +626,7 @@ set(python_files
   AddConstant.py
   CylindricalCrop.py
   SegmentPores.py
+  RandomWalker.py
   RotationAlign.py
   WienerFilter.py
   TV_Filter.py
@@ -710,6 +711,7 @@ set(json_files
   AddConstant.json
   CylindricalCrop.json
   SegmentPores.json
+  RandomWalker.json
   RotationAlign.json
   WienerFilter.json
   TV_Filter.json

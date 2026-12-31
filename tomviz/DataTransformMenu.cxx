@@ -304,6 +304,8 @@ void DataTransformMenu::buildSegmentation()
   QMenu* segWorkflows = menu->addMenu("Segmentation Workflows");
   auto segmentParticlesAction = segWorkflows->addAction("Segment Particles");
   auto segmentPoresAction = segWorkflows->addAction("Segment Pores");
+  auto randomWalkerAction =
+    segWorkflows->addAction("Random Walker Segmentation");
 
   // === Machine Learning submenu ===
   QMenu* machineLearning = menu->addMenu("Machine Learning");
@@ -375,6 +377,9 @@ void DataTransformMenu::buildSegmentation()
   new AddPythonTransformReaction(
     segmentPoresAction, "Segment Pores", readInPythonScript("SegmentPores"),
     readInJSONDescription("SegmentPores"));
+  new AddPythonTransformReaction(
+    randomWalkerAction, "Random Walker Segmentation",
+    readInPythonScript("RandomWalker"), readInJSONDescription("RandomWalker"));
 
   new AddPythonTransformReaction(
     sam2SegmentAction, "SAM 2 Segmentation (3D)",

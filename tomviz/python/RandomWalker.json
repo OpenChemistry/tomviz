@@ -1,0 +1,62 @@
+{
+  "name": "RandomWalker",
+  "label": "Random Walker Segmentation",
+  "description": "Segment noisy data whose object and background values overlap. Voxels past the object threshold seed the objects, and voxels past the background threshold seed the background (Not a Number voxels too). Each voxel in between takes the label whose seeds a random walker starting there most probably reaches first, where a step between neighbouring voxels is less likely the more their values differ (Grady, IEEE TPAMI 28(11):1768, 2006). The result is a label map: 1 for objects, 0 for background.\n\nThe data are clipped to the two thresholds and scaled between them, so that beta means the same in any units and outliers do not matter; the edge weights are then those of scikit-image's random_walker. Memory is about 70 bytes per voxel; a 256^3 volume takes about 4 to 10 s on 8 threads, more with fewer seeds or a larger beta.",
+  "externalCompatible": true,
+  "children": [
+    {
+      "name": "label_map",
+      "label": "Label Map",
+      "type": "label_map"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "objects",
+      "label": "Objects",
+      "type": "enumeration",
+      "default": 0,
+      "description": "For darker objects the object threshold is the lower of the two values: swap the thresholds when changing this.",
+      "options": [
+        {
+          "Brighter than the background": "brighter"
+        },
+        {
+          "Darker than the background": "darker"
+        }
+      ]
+    },
+    {
+      "name": "background_threshold",
+      "label": "Background Threshold",
+      "type": "double",
+      "default": 40.0,
+      "description": "Voxels at or past this value (below it for brighter objects, above it for darker ones) are background for certain."
+    },
+    {
+      "name": "object_threshold",
+      "label": "Object Threshold",
+      "type": "double",
+      "default": 100.0,
+      "description": "Voxels at or past this value are object for certain."
+    },
+    {
+      "name": "beta",
+      "label": "Beta",
+      "type": "double",
+      "default": 30.0,
+      "minimum": 0.001,
+      "maximum": 2000.0,
+      "description": "How strongly a difference in value holds a random walker back. Larger values follow edges more closely. Above about 1000, regions joined to the seeds only across strong edges may be left unresolved, and labelled background."
+    },
+    {
+      "name": "max_threads",
+      "label": "Maximum Threads",
+      "type": "int",
+      "default": 8,
+      "minimum": 1
+    }
+  ],
+  "inputType": "ImageData",
+  "outputType": "LabelMap"
+}
