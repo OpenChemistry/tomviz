@@ -19,6 +19,7 @@ PythonReader::PythonReader()
 
 vtkSmartPointer<vtkImageData> PythonReader::read(QString fileName)
 {
+  m_declined = false;
   if (!m_instance.isValid()) {
     qWarning() << "The Python reader for this file type hasn't loaded yet. "
                   "Please try again in a few seconds";
@@ -46,6 +47,10 @@ vtkSmartPointer<vtkImageData> PythonReader::read(QString fileName)
 
   if (!res.isValid()) {
     qCritical("Error calling the reader");
+    return nullptr;
+  }
+  if (res.isNone()) {
+    m_declined = true;
     return nullptr;
   }
 

@@ -66,6 +66,7 @@ public:
     void incrementRefCount();
     bool toBool() const;
     bool isBool() const;
+    bool isNone() const;
     bool isString() const;
     bool isInt() const;
     bool isFloat() const;

@@ -34,6 +34,10 @@ struct ReadResult
 
   /// For tvh5 reads, the internal /tomviz_datasources/<id> path used.
   QString tvh5NodePath;
+
+  /// Set when a reader recognized the file but could not read it (its
+  /// own message is in the Messages panel). No other reader should try.
+  QString error;
 };
 
 /// Read image data from @a fileNames headlessly. No dialogs are shown,

@@ -369,6 +369,11 @@ pipeline::SourceNode* LoadDataReaction::loadData(const QStringList& fileNames,
         reader->setReaderOptions(readerOpts);
       }
     }
+  } else if (!result.error.isEmpty()) {
+    // A reader recognized the file and failed; its message is in the
+    // Messages panel, and no other reader should try it.
+    qCritical() << result.error;
+    return nullptr;
   } else if (!options.contains("reader")) {
     // Fallback path — let ParaView's interactive file loader run (this
     // may pop a reader-config dialog). Only reached when nothing else

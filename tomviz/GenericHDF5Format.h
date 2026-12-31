@@ -37,6 +37,11 @@ public:
   // /Experiments); the Python HyperSpy reader reads those
   static bool isHyperSpy(const std::string& fileName);
 
+  // Whether the file has the layout of a NeXus NXtomo group (an entry, or
+  // a group inside one, with a definition, a 3D detector stack and the
+  // rotation angles). The definition's text is checked by the reader.
+  static bool isNXtomo(const std::string& fileName);
+
   static bool read(const std::string& fileName, vtkImageData* data,
                    const QVariantMap& options = QVariantMap());
 
