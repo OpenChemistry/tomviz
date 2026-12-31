@@ -740,6 +740,8 @@ MainWindow::MainWindow(QWidget* parent, Qt::WindowFlags flags)
     preprocessingMenu->addAction("Phase Retrieval (Paganin)");
   QAction* removeRingArtifactsAction =
     preprocessingMenu->addAction("Remove Ring Artifacts");
+  QAction* beamHardeningAction =
+    preprocessingMenu->addAction("Beam Hardening Correction");
   QAction* stitchHalfAcquisitionAction =
     preprocessingMenu->addAction("Stitch 360-Degree Half-Acquisition");
 
@@ -847,6 +849,10 @@ MainWindow::MainWindow(QWidget* parent, Qt::WindowFlags flags)
     removeRingArtifactsAction, "Remove Ring Artifacts",
     readInPythonScript("RemoveRingArtifacts"),
     readInJSONDescription("RemoveRingArtifacts"));
+  new AddPythonTransformReaction(
+    beamHardeningAction, "Beam Hardening Correction",
+    readInPythonScript("BeamHardeningCorrection"),
+    readInJSONDescription("BeamHardeningCorrection"));
   new AddPythonTransformReaction(
     stitchHalfAcquisitionAction, "Stitch 360-Degree Half-Acquisition",
     readInPythonScript("StitchHalfAcquisition"),
