@@ -598,6 +598,7 @@ set(python_files
   GaussianFilterTiltSeries.py
   PeronaMalikAnisotropicDiffusion.py
   MedianFilter.py
+  NonLocalMeans.py
   Resample.py
   DeleteSlices.py
   ClearVolume.py
@@ -684,6 +685,7 @@ set(json_files
   FlatDarkCorrection.json
   PeronaMalikAnisotropicDiffusion.json
   MedianFilter.json
+  NonLocalMeans.json
   Rotate3D.json
   GenerateTiltSeries.json
   ctf_correct.json

@@ -1,0 +1,54 @@
+{
+  "name": "NonLocalMeans",
+  "label": "Non-Local Means",
+  "description": "Remove Gaussian noise while keeping edges and fine structure: each voxel becomes a mean of the voxels around it, weighted by how alike the patches around them are (Buades, Coll and Morel, 2005; scikit-image's fast mode).\n\nOn test volumes with edges and smooth variation, the defaults left 25 to 35 % less error than the best Gaussian blur at light to moderate noise, and about the same or slightly worse at heavy noise (noise as large as the contrast between phases). The best strength was 0.6 at light noise and 0.3 to 0.4 at heavy noise.\n\nThe noise level is estimated from the volume unless given (Donoho and Johnstone's median of the finest wavelet coefficients). Regions of exactly one value, such as a mask outside the sample, are left out of the estimate. The volume must not contain NaN or infinite values. The result is in single precision (float32).\n\nIt is slow: with the defaults, a 256^3 volume takes about a minute on 8 threads, and the time grows with the search window, (2 r + 1)^3 offsets for a search radius r. A cancel waits for the blocks in progress, up to about 20 s at 256^3 with the defaults.",
+  "externalCompatible": false,
+  "parameters": [
+    {
+      "name": "noise",
+      "label": "Noise Level",
+      "description": "The standard deviation of the noise, in the units of the data. 0 estimates it from the volume.",
+      "type": "double",
+      "default": 0.0,
+      "minimum": 0.0,
+      "precision": 6
+    },
+    {
+      "name": "strength",
+      "label": "Strength",
+      "description": "The filter strength h as a multiple of the noise level. Higher smooths more and keeps less detail.",
+      "type": "double",
+      "default": 0.5,
+      "minimum": 0.01,
+      "maximum": 10.0,
+      "precision": 2
+    },
+    {
+      "name": "patch_size",
+      "label": "Patch Size",
+      "description": "Voxels along each side of the patches compared. An even size acts as the next odd one.",
+      "type": "int",
+      "default": 5,
+      "minimum": 1,
+      "maximum": 15
+    },
+    {
+      "name": "search_radius",
+      "label": "Search Radius",
+      "description": "How far away, in voxels, to look for similar patches.",
+      "type": "int",
+      "default": 5,
+      "minimum": 1,
+      "maximum": 20
+    },
+    {
+      "name": "max_threads",
+      "label": "Maximum Threads",
+      "description": "CPU threads to use at most. Each thread needs up to about 225 MB with the default patch size and search radius, more with larger ones.",
+      "type": "int",
+      "default": 8,
+      "minimum": 1,
+      "maximum": 1024
+    }
+  ]
+}
