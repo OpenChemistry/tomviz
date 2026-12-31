@@ -31,6 +31,7 @@
       "label": "Weak Threshold",
       "type": "double",
       "default": 40.0,
+      "precision": 9,
       "description": "Voxels at or past this value (above it for brighter objects, below it for darker ones) are object if they connect to a strong voxel."
     },
     {
@@ -38,6 +39,7 @@
       "label": "Strong Threshold",
       "type": "double",
       "default": 100.0,
+      "precision": 9,
       "description": "Voxels at or past this value are object for certain. It must be at or past the weak threshold."
     },
     {
