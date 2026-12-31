@@ -66,10 +66,12 @@ def _passes(basins: np.ndarray, distance: np.ndarray
     return _highest(*(np.concatenate(f) for f in zip(*found)))
 
 
-def _separate(mine: np.ndarray, depth: float,
-              sampling: np.ndarray) -> np.ndarray:
+def _separate(mine: np.ndarray, depth: float, sampling: np.ndarray,
+              should_stop: Callable[[], bool] | None = None
+              ) -> np.ndarray | None:
     """Objects numbered from 1 (0 elsewhere) in mine, the voxels of one
-    input label in its bounding box; everything else is background."""
+    input label in its bounding box; everything else is background. None
+    if stopped."""
     from scipy import ndimage
     from skimage.morphology import local_maxima
     from skimage.segmentation import watershed
@@ -79,6 +81,8 @@ def _separate(mine: np.ndarray, depth: float,
         # background
         return mine.astype(np.int32)
     distance = _distance(mine, sampling)
+    if should_stop is not None and should_stop():
+        return None
     # A basin for every maximum of the distance map (full connectivity
     # throughout, so that a voxel joined only at an edge or a corner is
     # reached too)
@@ -95,6 +99,8 @@ def _separate(mine: np.ndarray, depth: float,
     top[basins[at]] = distance[at]
     del peaks, at
     basins = watershed(-distance, basins, mask=mine, connectivity=3)
+    if should_stop is not None and should_stop():
+        return None
     # The h-maxima transform, by merging basins: highest passes first, a
     # basin whose maximum rises no more than depth above the pass joins
     # the basin across it. Basins of separate pieces never touch, so
@@ -178,7 +184,9 @@ def separate_objects(labels: np.ndarray, depth: float = 2.0,
             return None
         box = tuple(slice(max(b.start - 1, 0), b.stop + 1) for b in box)
         mine = foreground[box] if len(boxes) == 1 else dense[box] == k
-        objects = _separate(mine, depth, sampling)
+        objects = _separate(mine, depth, sampling, should_stop)
+        if objects is None:
+            return None
         result[box][mine] = objects[mine] + count
         count += int(objects.max())
         if progress is not None:

@@ -168,6 +168,10 @@ def test_operator(so: ModuleType) -> None:
     op._operator_wrapper._canceled = True
     op.transform(ds)
     assert ds.active_scalars.max() == 1
+    # A mask is a single label, so a cancel is also seen within it
+    for stops in ([False, True], [False, False, True]):
+        assert so.separate_objects(truth > 0,
+                                   should_stop=iter(stops).__next__) is None
     op._operator_wrapper._canceled = False
     op.transform(ds)
     assert matches_balls(ds.active_scalars, truth)
