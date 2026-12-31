@@ -56,10 +56,7 @@ class LabelObjectDistanceFromPrincipalAxis(tomviz.operators.CancelableOperator):
         label_value_to_distance = [0 for i in range(max_label + 1)]
         for i in range(0, num_label_objects):
             label_object = shape_label_map.GetNthLabelObject(i)
-            # Flip the centroid. I have verified that the x and z coordinates
-            # of the centroid coming out of the shape label objects are swapped,
-            # so I reverse it here.
-            centroid = np.flipud(np.array(label_object.GetCentroid()))
+            centroid = np.array(label_object.GetCentroid())
             v = center - centroid
             dot = np.dot(v, axis)
             d = np.linalg.norm(v - dot*axis)
