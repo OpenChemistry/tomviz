@@ -91,6 +91,7 @@ void DataTransformMenu::buildTransforms()
   auto unsharpMaskAction = filters->addAction("Unsharp Mask");
   auto laplaceFilterAction = filters->addAction("Laplace Sharpen");
   auto gaussianFilterAction = filters->addAction("Gaussian Blur");
+  auto bilateralAction = filters->addAction("Bilateral Filter");
   auto wienerAction = filters->addAction("Wiener Filter");
   auto TVminAction =
     filters->addAction("Remove Stripes, Curtaining, Scratches");
@@ -217,6 +218,9 @@ void DataTransformMenu::buildTransforms()
   new AddPythonTransformReaction(
     gaussianFilterAction, "Gaussian Blur", readInPythonScript("GaussianFilter"),
     readInJSONDescription("GaussianFilter"));
+  new AddPythonTransformReaction(
+    bilateralAction, "Bilateral Filter", readInPythonScript("BilateralFilter"),
+    readInJSONDescription("BilateralFilter"));
   new AddPythonTransformReaction(
     peronaMalikeAnisotropicDiffusionAction,
     "Perona-Malik Anisotropic Diffusion",
