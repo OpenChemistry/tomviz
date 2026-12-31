@@ -6,6 +6,8 @@ requests
 # Optional: GPU backprojection (tomviz.projectors.webgpu). The
 # conda-forge name; on PyPI it is wgpu
 wgpu-py
+# Optional: Classify Voxels (a random forest)
+scikit-learn
 # Below are the ones needed for the acquisition installation
 bottle
 Pillow
