@@ -33,7 +33,7 @@ reversed.
 """
 
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Optional, Tuple
 
 import numpy as np
 
@@ -310,6 +310,18 @@ class ConeGeometry(_FlatDetector):
                       np.concatenate([foot, np.ones((len(foot), 1))],
                                      axis=1))
         return h[:, 0] / h[:, 2], h[:, 1] / h[:, 2]
+
+    def ray_parameters(self) -> Tuple[np.ndarray, ...]:
+        """Rays as origin(iu, iv) + t * direction(iu, iv), both linear in
+        the pixel indices: six (n_angles, 3) arrays (o0, o_u, o_v, d0, d_u,
+        d_v) with origin = o0 + iu o_u + iv o_v and likewise direction.
+        Rays start at the source and reach pixel (iu, iv) at t = 1."""
+        cu = (self.n_u - 1) / 2
+        cv = (self.n_v - 1) / 2
+        zero = np.zeros_like(self.source)
+        d0 = self.det_center - cu * self.det_u - cv * self.det_v - self.source
+        return (self.source.copy(), zero, zero, d0, self.det_u.copy(),
+                self.det_v.copy())
 
     def default_volume(self, shape=None, voxel_size=None):
         """A volume that covers the field of view, with the voxel size
