@@ -1221,3 +1221,50 @@ def test_hspy_reader_refuses_other_hdf5_files(
 
     assert result.GetNumberOfPoints() == 0
     assert 'no HyperSpy signal' in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------
+# Fraunhofer EZRT volumes (.rek)
+# ---------------------------------------------------------------------------
+
+def _rek_file(path: Path, volume: npt.NDArray[np.generic], bits: int = 16,
+              voxel_size: float = 3.5, extra: bytes = b'') -> str:
+    """A .rek file holding volume, indexed (slice, row, column)."""
+    import struct
+
+    z, y, x = volume.shape
+    header = bytearray(2048)
+    struct.pack_into('<5H', header, 0, x, y, bits, z, 2048)
+    struct.pack_into('<2f', header, 584, voxel_size, voxel_size)
+    dtype = '<u2' if bits == 16 else '<f4'
+    path.write_bytes(bytes(header) + volume.astype(dtype).tobytes() + extra)
+    return str(path)
+
+
+def test_rek_reads_volume(tmp_path: Path) -> None:
+    from tomviz.io.formats.rek import RekReader
+
+    volume = np.arange(2 * 3 * 4, dtype=np.uint16).reshape(2, 3, 4)
+    result = RekReader().read(_rek_file(tmp_path / 'a.rek', volume))
+    data = _vtk_get_array(result)
+    # x along the columns, y along the rows, z through the slices
+    assert data.shape == (4, 3, 2) and data.dtype == np.uint16
+    assert data[1, 0, 1] == volume[1, 0, 1]
+    assert data[3, 2, 0] == volume[0, 2, 3]
+    assert result.GetSpacing() == pytest.approx((3.5, 3.5, 3.5))
+    assert _units(result) == ['um', 'um', 'um']
+    result = RekReader().read(_rek_file(tmp_path / 'f.rek', volume / 4, 32))
+    np.testing.assert_array_equal(_vtk_get_array(result), volume.T / 4)
+
+
+def test_rek_refuses_what_it_cannot_read(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from tomviz.io.formats.rek import RekReader
+
+    volume = np.zeros((2, 3, 4), dtype=np.uint16)
+    for name, bits, extra, message in (
+            ('byte.rek', 8, b'', '8 bits'),
+            ('long.rek', 32, b'\0', 'does not fill')):
+        path = _rek_file(tmp_path / name, volume, bits, extra=extra)
+        assert RekReader().read(path).GetNumberOfPoints() == 0
+        assert message in capsys.readouterr().out
