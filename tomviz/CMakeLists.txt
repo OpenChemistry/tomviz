@@ -535,6 +535,7 @@ set(exec_sources
 
 set(python_files
   AddPoissonNoise.py
+  AdaptiveThreshold.py
   BinaryThreshold.py
   HysteresisThreshold.py
   CircleMask.py
@@ -645,6 +646,7 @@ set(json_files
   AutoTiltAxisRotationAlignment.json
   AutoTiltAxisShiftAlignment.json
   PyStackRegImageAlignment.json
+  AdaptiveThreshold.json
   BinaryThreshold.json
   HysteresisThreshold.json
   CircleMask.json

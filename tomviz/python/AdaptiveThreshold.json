@@ -1,0 +1,100 @@
+{
+  "name": "AdaptiveThreshold",
+  "label": "Adaptive Threshold",
+  "description": "Mark the voxels that stand out from their local background, instead of using one threshold for the whole volume. For lab CT, where the same material reads darker in the middle of a sample than at its edge (cupping). With the air set to Automatic, the air around the sample is found (Otsu's method) and left out, and the message says what was found; set it to None when the volume lies wholly inside the sample. For darker objects, a skin 2 voxels deep at the surface of the sample is left out, as its voxels are partly air.",
+  "externalCompatible": false,
+  "children": [
+    {
+      "name": "label_map",
+      "label": "Label Map",
+      "type": "label_map"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "method",
+      "label": "Method",
+      "type": "enumeration",
+      "default": 0,
+      "description": "Contrast: stand out from the background by a fraction of its height above the air. Niblack: by a number of local standard deviations.",
+      "options": [
+        {
+          "Contrast": "ratio"
+        },
+        {
+          "Niblack": "niblack"
+        }
+      ]
+    },
+    {
+      "name": "objects",
+      "label": "Objects",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Brighter than their surroundings": "brighter"
+        },
+        {
+          "Darker than their surroundings (pores)": "darker"
+        }
+      ]
+    },
+    {
+      "name": "contrast",
+      "label": "Contrast",
+      "type": "double",
+      "default": 0.25,
+      "minimum": 0.0,
+      "maximum": 10.0,
+      "description": "For the Contrast method: how much brighter (or darker) than the background, as a fraction of the background's height above the air. About half the objects' own contrast works well.",
+      "visible_if": "method == 'ratio'",
+      "precision": 2
+    },
+    {
+      "name": "k",
+      "label": "Standard Deviations",
+      "type": "double",
+      "default": 1.5,
+      "minimum": 0.0,
+      "maximum": 10.0,
+      "description": "For the Niblack method: how many local standard deviations above (or below) the local mean. Niblack also marks noise where there are no objects; the Contrast method does not.",
+      "visible_if": "method == 'niblack'",
+      "precision": 2
+    },
+    {
+      "name": "radius",
+      "label": "Background Radius (voxels)",
+      "type": "double",
+      "default": 10.0,
+      "minimum": 0.5,
+      "description": "Width of the Gaussian that measures the background: a few times the size of the objects, and smaller than the scale of the cupping.",
+      "precision": 1
+    },
+    {
+      "name": "air",
+      "label": "Air",
+      "type": "enumeration",
+      "default": 0,
+      "description": "Automatic: the volume holds air around the sample; find it and leave it out. None: the volume lies wholly inside the sample.",
+      "options": [
+        {
+          "Automatic (air around the sample)": "auto"
+        },
+        {
+          "None (the volume lies inside the sample)": "none"
+        }
+      ]
+    },
+    {
+      "name": "air_level",
+      "label": "Air Level",
+      "type": "double",
+      "default": 0.0,
+      "description": "The value air would have: 0 for attenuation, -1000 for Hounsfield units. The Contrast method measures from it.",
+      "visible_if": "air == 'none' and method == 'ratio'"
+    }
+  ],
+  "inputType": "ImageData",
+  "outputType": "LabelMap"
+}

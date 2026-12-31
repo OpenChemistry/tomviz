@@ -276,6 +276,8 @@ void DataTransformMenu::buildSegmentation()
     thresholding->addAction("Hysteresis Threshold");
   auto otsuMultipleThresholdAction =
     thresholding->addAction("Otsu Multiple Threshold");
+  auto adaptiveThresholdAction =
+    thresholding->addAction("Adaptive Threshold");
   auto connectedComponentsAction =
     thresholding->addAction("Connected Components");
   auto separateObjectsAction = thresholding->addAction("Separate Objects");
@@ -326,6 +328,10 @@ void DataTransformMenu::buildSegmentation()
     otsuMultipleThresholdAction, "Otsu Multiple Threshold",
     readInPythonScript("OtsuMultipleThreshold"),
     readInJSONDescription("OtsuMultipleThreshold"));
+  new AddPythonTransformReaction(
+    adaptiveThresholdAction, "Adaptive Threshold",
+    readInPythonScript("AdaptiveThreshold"),
+    readInJSONDescription("AdaptiveThreshold"));
   new AddPythonTransformReaction(
     connectedComponentsAction, "Connected Components",
     readInPythonScript("ConnectedComponents"),
