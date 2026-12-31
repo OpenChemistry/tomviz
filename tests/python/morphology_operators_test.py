@@ -98,6 +98,24 @@ def test_closing_fills_a_hole():
     assert np.array_equal(out, _cube(size=14, lo=2, hi=12))
 
 
+def test_closing_keeps_other_labels() -> None:
+    # Two touching blocks, with a hole in the first
+    arr = np.zeros((14, 14, 14), dtype=np.uint8)
+    arr[4:10, 4:10, 1:7] = 1
+    arr[4:10, 4:10, 7:13] = 2
+    expected = arr.copy()
+    arr[7, 7, 4] = 0
+    for radius in (1, 3):
+        out = _run('BinaryClose', arr, radius=radius)
+        assert np.array_equal(out, expected)
+
+
+def test_closing_does_not_stretch_objects_to_the_edge() -> None:
+    arr = _cube(size=12, lo=2, hi=8)
+    out = _run('BinaryClose', arr, radius=3)
+    assert np.array_equal(out, arr)
+
+
 # --- ITK equivalence ---
 
 @pytest.mark.parametrize('shape', [0, 1, 2])
@@ -130,7 +148,8 @@ def test_dilate_and_erode_match_itk_when_available(shape):
         eroded, reference(itk.BinaryErodeImageFilter,
                           lambda f: f.SetErodeValue(1)))
 
-    # Opening and closing are the two composed, in either order
+    # Opening is the two composed. Closing is not compared, since ours keeps
+    # other labels and does not stretch objects to the edge.
     def compose(first, first_value, second, second_value, data):
         image = itk.GetImageViewFromArray(np.ascontiguousarray(data))
         a = first[type(image), type(image), kernel_type].New()
@@ -152,12 +171,6 @@ def test_dilate_and_erode_match_itk_when_available(shape):
                         lambda f: f.SetErodeValue(1),
                         itk.BinaryDilateImageFilter,
                         lambda f: f.SetDilateValue(1), arr))
-    closed = _run('BinaryClose', arr, structuring_element_id=shape, radius=2)
-    assert np.array_equal(
-        closed, compose(itk.BinaryDilateImageFilter,
-                        lambda f: f.SetDilateValue(1),
-                        itk.BinaryErodeImageFilter,
-                        lambda f: f.SetErodeValue(1), arr))
 
 
 # --- Unsharp Mask ---

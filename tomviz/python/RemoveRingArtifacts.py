@@ -131,7 +131,7 @@ def remove_rings(projections: np.ndarray, size: Optional[int] = None,
     chunks = [slice(r, min(r + rows, n_v)) for r in range(0, n_v, rows)]
     stop = threading.Event()
 
-    def work(sl):
+    def work(sl: slice) -> None:
         if stop.is_set():
             return
         block = np.asarray(proj[:, sl, :], dtype=np.float32)
@@ -180,7 +180,7 @@ class RemoveRingArtifactsOperator(tomviz.operators.CancelableOperator):
         self.progress.maximum = 100
         self.progress.value = 0
 
-        def progress(fraction):
+        def progress(fraction: float) -> None:
             self.progress.value = int(round(100 * fraction))
 
         # Tomviz keeps (x along the axis, y across it, angle) in Fortran

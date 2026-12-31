@@ -472,6 +472,98 @@ class TestZeiss:
         assert result.GetNumberOfPoints() == 0
 
 # ---------------------------------------------------------------------------
+# Nikon XT CT scans
+# ---------------------------------------------------------------------------
+
+_XTEKCT = """[XTekCT]
+Name=scan
+SrcToObject=250.0
+SrcToDetector=1000.0
+DetectorPixelsX=4
+DetectorPixelsY=3
+DetectorPixelSizeX=0.2
+DetectorPixelSizeY=0.2
+DetectorOffsetX=0.1
+CentreOfRotationTop={top}
+CentreOfRotationBottom={bottom}
+WhiteLevel=60000.0
+Projections=2
+InitialAngle=10
+AngularStep=90
+"""
+
+
+def _nikon_scan(folder: Path, top: float = -0.5,
+                bottom: float = -0.3) -> str:
+    import tifffile
+
+    (folder / 'scan.xtekct').write_text(_XTEKCT.format(top=top,
+                                                       bottom=bottom))
+    # Three images for two projections: the scanner repeats the first.
+    for i, suffix in enumerate(['tif', 'TIF', 'tif']):
+        frame = 1000 * i + 10 * np.arange(3)[:, None] + np.arange(4)
+        tifffile.imwrite(folder / f'scan_{i + 1:04d}.{suffix}',
+                         frame.astype(np.uint16))
+    return str(folder / 'scan.xtekct')
+
+
+def _nikon_geometry(image_data: vtkImageData) -> dict[str, object]:
+    import json
+
+    array = image_data.GetFieldData().GetAbstractArray('cone_beam_geometry')
+    return json.loads(array.GetValue(0))
+
+
+def test_nikon_reads_projections_and_geometry(tmp_path: Path) -> None:
+    from tomviz.io.formats.nikon import NikonReader
+
+    result = NikonReader().read(_nikon_scan(tmp_path))
+
+    data = _vtk_get_array(result)
+    # (row, column, projection): x along the rotation axis.
+    assert data.shape == (3, 4, 2)
+    assert data[2, 1, 1] == 1021
+    np.testing.assert_allclose(_vtk_get_tilt_angles(result), [10, 100])
+    # The pixel size at the rotation axis: 0.2 mm magnified 4 times.
+    assert result.GetSpacing() == pytest.approx((0.05, 0.05, 0.05))
+    geometry = _nikon_geometry(result)
+    assert (geometry['sod'], geometry['sdd']) == (250.0, 1000.0)
+    # Centre -0.4 mm less detector offset 0.1 mm, in 0.2 mm pixels.
+    assert geometry['offset_u'] == pytest.approx(-2.5)
+    assert geometry['clockwise'] is True
+
+
+def test_nikon_takes_the_centre_from_the_reconstruction_file(
+        tmp_path: Path) -> None:
+    from tomviz.io.formats.nikon import NikonReader
+
+    path = _nikon_scan(tmp_path, top=0.0, bottom=0.0)
+    (tmp_path / 'scan_recon.xtekct').write_text(
+        _XTEKCT.format(top=-2.0, bottom=-1.0))
+    geometry = _nikon_geometry(NikonReader().read(path))
+
+    assert geometry['offset_u'] == pytest.approx((-1.5 - 0.1) / 0.2)
+    assert 'leans -5.0 pixels' in geometry['notes']
+
+    # ObjectOffsetX is at the object: magnified 4 times at the detector.
+    (tmp_path / 'scan_recon.xtekct').write_text(
+        _XTEKCT.format(top=0.0, bottom=0.0) + 'ObjectOffsetX=0.25\n')
+    geometry = _nikon_geometry(NikonReader().read(path))
+
+    assert geometry['offset_u'] == pytest.approx((0.25 * 4 - 0.1) / 0.2)
+
+
+def test_nikon_refuses_missing_projections(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from tomviz.io.formats.nikon import NikonReader
+
+    path = _nikon_scan(tmp_path)
+    (tmp_path / 'scan_0002.TIF').unlink()
+    assert NikonReader().read(path).GetNumberOfPoints() == 0
+    assert '2 projections expected' in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------
 # Gatan DigitalMicrograph reader
 # ---------------------------------------------------------------------------
 
@@ -1224,92 +1316,122 @@ def test_hspy_reader_refuses_other_hdf5_files(
 
 
 # ---------------------------------------------------------------------------
-# Nikon XT CT scans
+# Fraunhofer EZRT volumes (.rek)
 # ---------------------------------------------------------------------------
 
-_XTEKCT = """[XTekCT]
-Name=scan
-SrcToObject=250.0
-SrcToDetector=1000.0
-DetectorPixelsX=4
-DetectorPixelsY=3
-DetectorPixelSizeX=0.2
-DetectorPixelSizeY=0.2
-DetectorOffsetX=0.1
-CentreOfRotationTop={top}
-CentreOfRotationBottom={bottom}
-WhiteLevel=60000.0
-Projections=2
-InitialAngle=10
-AngularStep=90
+def _rek_file(path: Path, volume: npt.NDArray[np.generic], bits: int = 16,
+              voxel_size: float = 3.5, extra: bytes = b'') -> str:
+    """A .rek file holding volume, indexed (slice, row, column)."""
+    import struct
+
+    z, y, x = volume.shape
+    header = bytearray(2048)
+    struct.pack_into('<5H', header, 0, x, y, bits, z, 2048)
+    struct.pack_into('<2f', header, 584, voxel_size, voxel_size)
+    dtype = '<u2' if bits == 16 else '<f4'
+    path.write_bytes(bytes(header) + volume.astype(dtype).tobytes() + extra)
+    return str(path)
+
+
+def test_rek_reads_volume(tmp_path: Path) -> None:
+    from tomviz.io.formats.rek import RekReader
+
+    volume = np.arange(2 * 3 * 4, dtype=np.uint16).reshape(2, 3, 4)
+    result = RekReader().read(_rek_file(tmp_path / 'a.rek', volume))
+    data = _vtk_get_array(result)
+    # x along the columns, y along the rows, z through the slices
+    assert data.shape == (4, 3, 2) and data.dtype == np.uint16
+    assert data[1, 0, 1] == volume[1, 0, 1]
+    assert data[3, 2, 0] == volume[0, 2, 3]
+    assert result.GetSpacing() == pytest.approx((3.5, 3.5, 3.5))
+    assert _units(result) == ['um', 'um', 'um']
+    result = RekReader().read(_rek_file(tmp_path / 'f.rek', volume / 4, 32))
+    np.testing.assert_array_equal(_vtk_get_array(result), volume.T / 4)
+
+
+def test_rek_refuses_what_it_cannot_read(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from tomviz.io.formats.rek import RekReader
+
+    volume = np.zeros((2, 3, 4), dtype=np.uint16)
+    for name, bits, extra, message in (
+            ('byte.rek', 8, b'', '8 bits'),
+            ('long.rek', 32, b'\0', 'does not fill')):
+        path = _rek_file(tmp_path / name, volume, bits, extra=extra)
+        assert RekReader().read(path).GetNumberOfPoints() == 0
+        assert message in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------
+# VGStudio MAX volumes (.vgi)
+# ---------------------------------------------------------------------------
+
+_VGI = """{volume1}
+[representation]
+size = 4 3 2
+[file1]
+Mirror = %s
+ FileFormat = raw
+Size = 4 3 2
+Name = S:\\CT data\\scan.vol
+Datatype = %s
+BitsPerElement = %d
+{volumeprimitive1}
+[geometry]
+resolution = 0.05 0.05 0.05
+unit = mm
 """
 
 
-def _nikon_scan(folder: Path, top: float = -0.5,
-                bottom: float = -0.3) -> str:
-    import tifffile
-
-    (folder / 'scan.xtekct').write_text(_XTEKCT.format(top=top,
-                                                       bottom=bottom))
-    # Three images for two projections: the scanner repeats the first.
-    for i, suffix in enumerate(['tif', 'TIF', 'tif']):
-        frame = 1000 * i + 10 * np.arange(3)[:, None] + np.arange(4)
-        tifffile.imwrite(folder / f'scan_{i + 1:04d}.{suffix}',
-                         frame.astype(np.uint16))
-    return str(folder / 'scan.xtekct')
+def _vgi_file(folder: Path, volume: npt.NDArray[np.generic],
+              mirror: str = '0 0 0', datatype: str = 'unsigned integer',
+              bits: int = 16) -> str:
+    """A .vgi and its raw file holding volume, indexed (z, y, x)."""
+    (folder / 'scan.vol').write_bytes(volume.astype('<u2').tobytes())
+    (folder / 'scan.vgi').write_text(_VGI % (mirror, datatype, bits))
+    return str(folder / 'scan.vgi')
 
 
-def _nikon_geometry(image_data: vtkImageData) -> dict[str, object]:
-    import json
+def test_vgi_reads_raw_volume(tmp_path: Path) -> None:
+    from tomviz.io.formats.vgi import VgiReader
 
-    array = image_data.GetFieldData().GetAbstractArray('cone_beam_geometry')
-    return json.loads(array.GetValue(0))
-
-
-def test_nikon_reads_projections_and_geometry(tmp_path: Path) -> None:
-    from tomviz.io.formats.nikon import NikonReader
-
-    result = NikonReader().read(_nikon_scan(tmp_path))
-
+    volume = np.arange(2 * 3 * 4, dtype=np.uint16).reshape(2, 3, 4)
+    result = VgiReader().read(_vgi_file(tmp_path, volume))
     data = _vtk_get_array(result)
-    # (row, column, projection): x along the rotation axis.
-    assert data.shape == (3, 4, 2)
-    assert data[2, 1, 1] == 1021
-    np.testing.assert_allclose(_vtk_get_tilt_angles(result), [10, 100])
-    # The pixel size at the rotation axis: 0.2 mm magnified 4 times.
+    assert data.shape == (4, 3, 2) and data.dtype == np.uint16
+    np.testing.assert_array_equal(data, volume.T)
     assert result.GetSpacing() == pytest.approx((0.05, 0.05, 0.05))
-    geometry = _nikon_geometry(result)
-    assert (geometry['sod'], geometry['sdd']) == (250.0, 1000.0)
-    # Centre -0.4 mm less detector offset 0.1 mm, in 0.2 mm pixels.
-    assert geometry['offset_u'] == pytest.approx(-2.5)
-    assert geometry['clockwise'] is True
+    assert _units(result) == ['mm', 'mm', 'mm']
+    # Mirror reverses the flagged axes, as Waygate's datos|x writes it
+    result = VgiReader().read(_vgi_file(tmp_path, volume, '0 1 1'))
+    np.testing.assert_array_equal(_vtk_get_array(result),
+                                  volume.T[:, ::-1, ::-1])
+    result = VgiReader().read(_vgi_file(tmp_path, volume, '1 0 0'))
+    np.testing.assert_array_equal(_vtk_get_array(result), volume.T[::-1])
 
 
-def test_nikon_takes_the_centre_from_the_reconstruction_file(
-        tmp_path: Path) -> None:
-    from tomviz.io.formats.nikon import NikonReader
+def test_vgi_reads_header_and_encodings(tmp_path: Path) -> None:
+    from tomviz.io.formats.vgi import VgiReader
 
-    path = _nikon_scan(tmp_path, top=0.0, bottom=0.0)
-    (tmp_path / 'scan_recon.xtekct').write_text(
-        _XTEKCT.format(top=-2.0, bottom=-1.0))
-    geometry = _nikon_geometry(NikonReader().read(path))
-
-    assert geometry['offset_u'] == pytest.approx((-1.5 - 0.1) / 0.2)
-    assert 'leans -5.0 pixels' in geometry['notes']
-
-    # ObjectOffsetX is at the object: magnified 4 times at the detector.
-    (tmp_path / 'scan_recon.xtekct').write_text(
-        _XTEKCT.format(top=0.0, bottom=0.0) + 'ObjectOffsetX=0.25\n')
-    geometry = _nikon_geometry(NikonReader().read(path))
-
-    assert geometry['offset_u'] == pytest.approx((0.25 * 4 - 0.1) / 0.2)
+    volume = np.arange(2 * 3 * 4, dtype=np.uint16).reshape(2, 3, 4)
+    path = Path(_vgi_file(tmp_path, volume))
+    text = path.read_text().replace('scan.vol', 'Prüfling.vol')
+    text = text.replace('[file1]', '[file1]\nSkipHeader = 10')
+    (tmp_path / 'Prüfling.vol').write_bytes(bytes(10) + volume.tobytes())
+    for encoding in ('latin-1', 'utf-8', 'utf-8-sig'):
+        path.write_text(text, encoding=encoding)
+        result = VgiReader().read(str(path))
+        np.testing.assert_array_equal(_vtk_get_array(result), volume.T)
 
 
-def test_nikon_refuses_missing_projections(
+def test_vgi_refuses_what_it_cannot_read(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    from tomviz.io.formats.nikon import NikonReader
+    from tomviz.io.formats.vgi import VgiReader
 
-    path = _nikon_scan(tmp_path)
-    (tmp_path / 'scan_0002.TIF').unlink()
-    assert NikonReader().read(path).GetNumberOfPoints() == 0
-    assert '2 projections expected' in capsys.readouterr().out
+    volume = np.zeros((2, 3, 4), dtype=np.uint16)
+    path = _vgi_file(tmp_path, volume, datatype='float', bits=32)
+    assert VgiReader().read(path).GetNumberOfPoints() == 0
+    assert 'is not a 4 x 3 x 2 volume' in capsys.readouterr().out
+    path = _vgi_file(tmp_path, volume, datatype='complex')
+    assert VgiReader().read(path).GetNumberOfPoints() == 0
+    assert 'does not read' in capsys.readouterr().out
