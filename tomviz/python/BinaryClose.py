@@ -8,7 +8,8 @@ class BinaryClose(tomviz.operators.Operator):
         """Perform morphological closing (a dilation followed by an
         erosion) on segmented objects with a given label by a spherically
         symmetric structuring element with a given radius. Fills holes and
-        gaps smaller than the element."""
+        gaps smaller than the element. Only background voxels are changed,
+        so other labels are kept."""
         import numpy as np
         from scipy import ndimage
 
@@ -17,15 +18,15 @@ class BinaryClose(tomviz.operators.Operator):
             raise RuntimeError('No data array found!')
 
         structure = _structuring_element(structuring_element_id, radius)
-        # Dilate: everything reached takes the object label, as ITK does
-        grown = ndimage.binary_dilation(array == object_label,
+        # Pad so that objects near the edge do not get stretched to it
+        pad = structure.shape[0] // 2
+        closed = ndimage.binary_closing(np.pad(array == object_label, pad),
                                         structure=structure)
+        closed = closed[pad:-pad, pad:-pad, pad:-pad]
+
+        # Only fill in the background, so we don't overwrite other labels
         result = array.copy()
-        result[grown] = object_label
-        # Erode: object voxels that do not survive go to the background
-        kept = ndimage.binary_erosion(grown, structure=structure,
-                                      border_value=1)
-        result[grown & ~kept] = background_label
+        result[closed & (array == background_label)] = object_label
         dataset.active_scalars = np.asfortranarray(result)
 
 

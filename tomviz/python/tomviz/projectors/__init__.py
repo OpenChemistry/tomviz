@@ -4,9 +4,10 @@
 ###############################################################################
 """Tomography geometry and projectors for reconstruction operators.
 
-Cone-beam geometry and voxel-driven backprojection, in numpy. The
-operators that use it run in the Tomviz application (they declare
-externalCompatible: false); no existing operator imports it.
+Cone-beam geometry, voxel-driven backprojection and ray-driven forward
+projection, in numpy. The operators that use it run in the Tomviz
+application (they declare externalCompatible: false); no existing
+operator imports it.
 
 Depends only on numpy, so it can be used and tested without the
 application. Backprojection can also run on a GPU through the optional
