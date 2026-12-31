@@ -12,8 +12,11 @@ distance weight.
 """
 
 import dataclasses
+from collections.abc import Callable
 
 import numpy as np
+
+from tomviz.projectors.geometry import ConeGeometry
 
 FILTERS = ('ram-lak', 'shepp-logan', 'cosine', 'hamming', 'hann')
 
@@ -26,7 +29,7 @@ except ImportError:
     _fft = None
 
 
-def _fft_len(n):
+def _fft_len(n: int) -> int:
     """At least 2n (so the linear convolution does not wrap), rounded up to
     a size the FFT handles fast."""
     m = 2 * n
@@ -42,7 +45,8 @@ def _fft_len(n):
     return best
 
 
-def ramp_kernel(n_u, filter_name='ram-lak', cutoff=1.0):
+def ramp_kernel(n_u: int, filter_name: str = 'ram-lak',
+                cutoff: float = 1.0) -> tuple[np.ndarray, int]:
     """Frequency response (length n_fft // 2 + 1, for rfft) of the band-
     limited ramp filter for unit sample spacing, with an apodization window.
 
@@ -81,7 +85,7 @@ def ramp_kernel(n_u, filter_name='ram-lak', cutoff=1.0):
     return H * w, n_fft
 
 
-def scan_arc(beta):
+def scan_arc(beta: np.ndarray) -> tuple[float, float]:
     """Where a circular scan starts and how much of the circle it covers,
     for projection angles (radians) in any order and wrapped or not.
 
@@ -102,7 +106,8 @@ def scan_arc(beta):
     return start, float(coverage)
 
 
-def _on_circle(beta):
+def _on_circle(beta: np.ndarray
+               ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Angles modulo 2 pi, the order that sorts them, and the gap from
     each sorted angle to the next one counter-clockwise."""
     t = np.mod(np.asarray(beta, dtype=np.float64), 2 * np.pi)
@@ -112,14 +117,14 @@ def _on_circle(beta):
     return t, order, gaps
 
 
-def _typical_step(gaps):
+def _typical_step(gaps: np.ndarray) -> float:
     """The usual angular step: the median gap, ignoring repeated angles
     (a scan of more than one turn, or one that ends where it started)."""
     nonzero = gaps[gaps > 1e-9]
     return float(np.median(nonzero)) if nonzero.size else 0.0
 
 
-def is_full_circle(beta):
+def is_full_circle(beta: np.ndarray) -> bool:
     """True when the projection angles go all the way round: no gap
     between neighbors on the circle is more than three typical steps, so
     a full scan with a missing frame or two still counts as one."""
@@ -130,7 +135,7 @@ def is_full_circle(beta):
     return bool(gaps.max() <= 3 * _typical_step(gaps) + 1e-9)
 
 
-def angular_steps(beta):
+def angular_steps(beta: np.ndarray) -> np.ndarray:
     """Integration weight (radians) for each projection angle: half the
     distance to its neighbors on the circle, for angles in any order.
     A full circle wraps around; a partial scan gives each end projection
@@ -153,7 +158,7 @@ def angular_steps(beta):
     return out
 
 
-def scan_coverage(geom):
+def scan_coverage(geom: ConeGeometry) -> tuple[float, float]:
     """Angular coverage in radians, and the half fan angle of the
     detector, for deciding between full-scan and short-scan weights."""
     _, coverage = scan_arc(geom.angles())
@@ -165,7 +170,7 @@ def scan_coverage(geom):
     return coverage, half_fan
 
 
-def parker_weights(geom):
+def parker_weights(geom: ConeGeometry) -> np.ndarray:
     """Parker (1982) short-scan weights, shape (n_angles, n_u).
 
     They make every ray in a scan of pi + 2 * half_fan (or more) count
@@ -203,7 +208,8 @@ def parker_weights(geom):
     return np.clip(np.nan_to_num(w), 0.0, 1.0)
 
 
-def _detector_halves(geom):
+def _detector_halves(geom: ConeGeometry
+                     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Per projection: the principal point, and how far the detector
     reaches from it to the left (low u) and right, in pixels, edges
     included."""
@@ -211,7 +217,7 @@ def _detector_halves(geom):
     return pu, pu + 0.5, geom.n_u - 0.5 - pu
 
 
-def _offset_detector(geom):
+def _offset_detector(geom: ConeGeometry) -> bool:
     """True when the detector reaches at least a column further on one
     side of the principal point than on the other in some projection, so
     that a full scan measures some rays only once."""
@@ -219,7 +225,7 @@ def _offset_detector(geom):
     return bool(np.any(np.abs(right - left) >= 1.0))
 
 
-def offset_detector_weights(geom):
+def offset_detector_weights(geom: ConeGeometry) -> np.ndarray:
     """Full-scan weights for a detector that is off center (an offset or
     half-fan scan), shape (n_angles, n_u), after Wang (2002), "X-ray
     micro-CT with a displaced detector array", Med. Phys. 29, 1634.
@@ -244,7 +250,8 @@ def offset_detector_weights(geom):
     return 0.5 + 0.5 * np.sign(x) * np.sin(np.pi / 2 * ramp) ** 2
 
 
-def offset_padding(geom, short_scan='auto'):
+def offset_padding(geom: ConeGeometry,
+                   short_scan: str | bool = 'auto') -> tuple[int, int]:
     """Columns (low, high) to add to each side of the detector before
     ramp filtering. With an offset detector, points inside the field of
     view project beyond the short side of the detector in some views, and
@@ -259,7 +266,7 @@ def offset_padding(geom, short_scan='auto'):
     return low, high
 
 
-def pad_detector(geom, low, high):
+def pad_detector(geom: ConeGeometry, low: int, high: int) -> ConeGeometry:
     """The same geometry with `low` columns added before column 0 and
     `high` after the last one."""
     if not low and not high:
@@ -269,13 +276,14 @@ def pad_detector(geom, low, high):
         (high - low) / 2 * geom.det_u, n_u=geom.n_u + low + high)
 
 
-def _uses_parker(geom, short_scan):
+def _uses_parker(geom: ConeGeometry, short_scan: str | bool) -> bool:
     if short_scan == 'auto':
         return not is_full_circle(geom.angles())
     return bool(short_scan)
 
 
-def redundancy_weights(geom, short_scan='auto'):
+def redundancy_weights(geom: ConeGeometry, short_scan: str | bool = 'auto'
+                       ) -> tuple[np.ndarray, str]:
     """Weights that make every ray count once: 1/2 for a full circle
     (offset_detector_weights when the detector is off center), Parker
     weights for a short scan. Returns (n_angles, n_u) and a string
@@ -311,10 +319,14 @@ def redundancy_weights(geom, short_scan='auto'):
     return parker_weights(geom), note
 
 
-def preweight_and_filter(projections, geom, filter_name='ram-lak',
-                         cutoff=1.0, short_scan='auto', out=None,
-                         pad=(0, 0), progress=None, should_stop=None,
-                         threads=None):
+def preweight_and_filter(
+        projections: np.ndarray, geom: ConeGeometry,
+        filter_name: str = 'ram-lak', cutoff: float = 1.0,
+        short_scan: str | bool = 'auto', out: np.ndarray | None = None,
+        pad: tuple[int, int] = (0, 0),
+        progress: Callable[[int, int], None] | None = None,
+        should_stop: Callable[[], bool] | None = None,
+        threads: int | None = None) -> tuple[np.ndarray | None, str]:
     """Turn raw line-integral projections (n_angles, n_v, n_u) into filtered
     projections ready for FDK backprojection. Every weight except the
     backprojection's own distance weight is folded in here, including the
