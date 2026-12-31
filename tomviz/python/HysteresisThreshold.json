@@ -1,0 +1,65 @@
+{
+  "name": "HysteresisThreshold",
+  "label": "Hysteresis Threshold",
+  "description": "Threshold with two values. Voxels past the strong threshold are object for certain. Voxels past only the weak threshold are object when they connect, through other such voxels, to a strong one; the rest are background. This keeps the faint parts of objects without the noise that a single low threshold lets in. Both thresholds are inclusive, and NaN is background.",
+  "externalCompatible": true,
+  "children": [
+    {
+      "name": "label_map",
+      "label": "Label Map",
+      "type": "label_map"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "objects",
+      "label": "Objects",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Brighter than the background": "brighter"
+        },
+        {
+          "Darker than the background": "darker"
+        }
+      ],
+      "description": "For darker objects the strong threshold is the lower of the two values: swap the thresholds when changing this."
+    },
+    {
+      "name": "weak_threshold",
+      "label": "Weak Threshold",
+      "type": "double",
+      "default": 40.0,
+      "precision": 9,
+      "description": "Voxels at or past this value (above it for brighter objects, below it for darker ones) are object if they connect to a strong voxel."
+    },
+    {
+      "name": "strong_threshold",
+      "label": "Strong Threshold",
+      "type": "double",
+      "default": 100.0,
+      "precision": 9,
+      "description": "Voxels at or past this value are object for certain. It must be at or past the weak threshold."
+    },
+    {
+      "name": "connectivity",
+      "label": "Connected Through",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Faces (6 neighbours)": "faces"
+        },
+        {
+          "Faces and edges (18 neighbours)": "edges"
+        },
+        {
+          "Faces, edges and corners (26 neighbours)": "corners"
+        }
+      ]
+    }
+  ],
+  "inputType": "ImageData",
+  "outputType": "LabelMap"
+}

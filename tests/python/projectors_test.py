@@ -2,8 +2,10 @@
 backprojection. The projection matrices and the backprojector are checked
 against rays traced independently of them."""
 
+import contextlib
 import time
 import tracemalloc
+from collections.abc import Callable
 
 import numpy as np
 import pytest
@@ -11,6 +13,8 @@ import pytest
 from tomviz.projectors import ConeGeometry, VolumeGeometry
 from tomviz.projectors import backproject_cpu
 from tomviz.projectors.backproject_cpu import backproject
+from tomviz.projectors import forward_cpu
+from tomviz.projectors.forward_cpu import forward_project
 
 SOD, SDD = 200.0, 400.0
 PITCH = 0.8
@@ -316,3 +320,115 @@ def test_backprojection_volume_behind_the_source_is_rejected(
             backproject(proj, g, vg, threads=1)
     else:
         assert backproject(proj, g, vg, threads=1) is not None
+
+
+# -- forward projection ---------------------------------------------------
+
+def ball(vg: VolumeGeometry, center: np.ndarray, radius: float,
+         ss: int = 4) -> np.ndarray:
+    """A ball, supersampled ss times along each axis, as a volume."""
+    off = ((np.arange(ss) + 0.5) / ss - 0.5)[:, None] * vg.voxel_size
+    vol = np.zeros(vg.shape)
+    for dz, dy, dx in np.stack(np.meshgrid(*off.T, indexing='ij'),
+                               -1).reshape(-1, 3):
+        z, y, x = np.meshgrid(vg.z_coords() + dz, vg.y_coords() + dy,
+                              vg.x_coords() + dx, indexing='ij')
+        vol += (np.linalg.norm(np.stack([x, y, z], -1) - center, axis=-1)
+                < radius)
+    return (vol / ss ** 3).astype(np.float32)
+
+
+def chords(g: ConeGeometry, center: np.ndarray,
+           radius: float | None = None,
+           box: tuple[np.ndarray, np.ndarray] | None = None) -> np.ndarray:
+    """Exact chord lengths along every ray through a ball (center,
+    radius) or an axis-aligned box (lo, hi), in world (x, y, z)."""
+    out = np.empty((g.n_angles, g.n_v, g.n_u))
+    for k in range(g.n_angles):
+        d = g.pixel_positions(k) - g.source[k]
+        d /= np.linalg.norm(d, axis=-1, keepdims=True)
+        if box is None:
+            w = center - g.source[k]
+            dist2 = w @ w - (d @ w) ** 2
+            out[k] = 2 * np.sqrt(np.clip(radius ** 2 - dist2, 0, None))
+            continue
+        with np.errstate(divide='ignore', invalid='ignore'):
+            t = (np.stack(box)[:, None, None] - g.source[k]) / d
+        near = np.nanmax(np.minimum(t[0], t[1]), axis=-1)
+        far = np.nanmin(np.maximum(t[0], t[1]), axis=-1)
+        out[k] = np.clip(far - near, 0, None)
+    return out
+
+
+@pytest.mark.parametrize('shape', ['ball', 'box'])
+@pytest.mark.parametrize('voxel', [0.5, (0.4, 0.5, 0.6)])
+@pytest.mark.parametrize('make', [lambda: circular(np.arange(0, 360, 30.0)),
+                                  tilted_cone])
+def test_forward_projection_matches_exact_chords(
+        make: Callable[[], ConeGeometry],
+        voxel: float | tuple[float, float, float], shape: str) -> None:
+    g = make()
+    vg = VolumeGeometry((50, 40, 34), voxel, center=(0.7, -1.3, 0.9))
+    if shape == 'ball':
+        center = np.array([1.5, -2.0, 1.0])
+        vol = ball(vg, center, 6.0)
+        exact = chords(g, center, radius=6.0)
+    else:
+        # The whole box, so the outermost voxel planes count too.
+        half = np.multiply(vg.shape, vg.voxel_size)[::-1] / 2
+        center = np.array(vg.center[::-1])
+        vol = np.ones(vg.shape, np.float32)
+        exact = chords(g, center, box=(center - half, center + half))
+    fp = forward_project(vol, g, vg, threads=THREADS)
+    # Measured: totals within 0.1 %; long chords at most 0.5 % short on
+    # average, 99 % of them within 3.7 % (rays grazing an edge are worst).
+    assert fp.sum() == pytest.approx(exact.sum(), rel=0.003)
+    m = exact > 0.5 * exact.max()
+    rel = (fp - exact)[m] / exact[m]
+    assert abs(rel.mean()) < 0.01 and np.percentile(abs(rel), 99) < 0.05
+
+
+def test_forward_projection_threads_blocks_progress_and_cancel(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    g = circular(np.arange(0, 360, 45.0))
+    vg = VolumeGeometry((16, 24, 24), 1.0)
+    vol = ball(vg, np.zeros(3), 8.0, ss=1)
+    one = forward_project(vol, g, vg, threads=1)
+    monkeypatch.setattr(forward_cpu, 'BLOCK_PIXELS', 3 * g.n_u + 5)
+    seen: list[tuple[int, int]] = []
+    np.testing.assert_array_equal(
+        forward_project(vol, g, vg, threads=THREADS,
+                        progress=lambda done, n: seen.append((done, n))),
+        one)
+    assert seen[-1] == (g.n_angles, g.n_angles)
+    assert forward_project(vol, g, vg, should_stop=lambda: True) is None
+    with pytest.raises(ValueError):
+        forward_project(vol[1:], g, vg)
+    # The rays would also sum voxels behind the source.
+    near = circular([0.0], sod=10.0, sdd=20.0)
+    with pytest.raises(ValueError, match='behind the source'):
+        forward_project(vol, near, vg)
+
+
+@pytest.mark.parametrize('fail', [False, True])
+def test_forward_projection_cancel_or_failure_stops_the_work(
+        monkeypatch: pytest.MonkeyPatch, fail: bool) -> None:
+    g = circular(np.arange(0, 360, 20.0))
+    vg = VolumeGeometry((24, 24, 24), 0.5)
+    monkeypatch.setattr(forward_cpu, 'BLOCK_PIXELS', N_U)  # one row each
+    calls: list[int] = []
+    original = forward_cpu._project_rows
+
+    def counted(*args: object) -> np.ndarray | None:
+        calls.append(1)
+        if fail and len(calls) == 3:
+            raise MemoryError('test')
+        time.sleep(0.02)
+        return original(*args)
+    monkeypatch.setattr(forward_cpu, '_project_rows', counted)
+    vol = np.ones(vg.shape, np.float32)
+    with pytest.raises(MemoryError) if fail else contextlib.nullcontext():
+        assert forward_project(vol, g, vg, threads=2,
+                               should_stop=lambda: not fail and
+                               len(calls) >= 3) is None
+    assert len(calls) < 0.25 * N_V * g.n_angles
