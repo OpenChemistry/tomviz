@@ -129,13 +129,16 @@ def available_memory():
         return None
 
 
-def check_memory(vol_geom):
-    """Refuse a volume that cannot fit: the reconstruction and its copy in
-    Tomviz's layout, 8 bytes per voxel, must fit in the available memory."""
+def check_memory(vol_geom: VolumeGeometry, bytes_per_voxel: int = 8,
+                 extra_bytes: int = 0) -> None:
+    """Refuse a volume that cannot fit: by default the reconstruction and
+    its copy in Tomviz's layout, 8 bytes per voxel, must fit in the
+    available memory, plus extra_bytes for other working arrays."""
     available = available_memory()
     if available is None:
         return
-    needed = 8 * int(np.prod(vol_geom.shape, dtype=np.int64))
+    needed = (bytes_per_voxel * int(np.prod(vol_geom.shape, dtype=np.int64))
+              + int(extra_bytes))
     if needed > available:
         nz, ny, nx = vol_geom.shape
         raise RuntimeError(
