@@ -32,6 +32,7 @@ reversed.
 ``projection_matrices()`` is all the backprojector needs.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Optional, Tuple
 
@@ -192,8 +193,11 @@ class ConeGeometry(_FlatDetector):
     # -- constructors ------------------------------------------------------
 
     @classmethod
-    def circular(cls, angles_deg, sod, sdd, pixel_u, pixel_v, n_u, n_v,
-                 offset_u=0.0, offset_v=0.0, clockwise=False):
+    def circular(cls, angles_deg: Sequence[float], sod: float, sdd: float,
+                 pixel_u: float, pixel_v: float, n_u: int, n_v: int,
+                 offset_u: float = 0.0, offset_v: float = 0.0,
+                 clockwise: bool = False,
+                 tilt: float = 0.0) -> 'ConeGeometry':
         """A circular orbit around the z axis.
 
         angles_deg: projection angles in degrees.
@@ -207,6 +211,9 @@ class ConeGeometry(_FlatDetector):
             rotation axis that does not project onto the center column.
         clockwise: rotation direction seen from +z. Flipping it mirrors the
             reconstruction.
+        tilt: rotation of the detector in its own plane, in degrees,
+            about the central ray: positive turns the rows (det_u) towards
+            det_v. Offsets are in the tilted pixel grid.
         """
         if not sod > 0 or not sdd > sod:
             raise ValueError('Need 0 < source-object distance < '
@@ -214,6 +221,9 @@ class ConeGeometry(_FlatDetector):
         if not pixel_u > 0 or not pixel_v > 0:
             raise ValueError('Pixel pitch must be positive')
         beta, e_s, e_u, e_v = _orbit(angles_deg, clockwise)
+        if tilt:
+            c, s = np.cos(np.deg2rad(tilt)), np.sin(np.deg2rad(tilt))
+            e_u, e_v = c * e_u + s * e_v, c * e_v - s * e_u
         source = sod * e_s
         # The central ray hits the detector at index (n-1)/2 + offset, so
         # the detector center sits -offset pixels from that point.

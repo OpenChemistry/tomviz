@@ -78,6 +78,17 @@
       "visible_if": "geometry_source == 'circular'"
     },
     {
+      "name": "tilt",
+      "label": "Detector Tilt (degrees)",
+      "description": "Rotation of the detector in its own plane, about the central ray: positive turns the detector's y direction towards x. Meant for small tilts of a few degrees. Cone-Beam Geometry Calibration finds it, and the offset across the axis, from the scan.",
+      "type": "double",
+      "default": 0.0,
+      "minimum": -10.0,
+      "maximum": 10.0,
+      "precision": 3,
+      "visible_if": "geometry_source == 'circular'"
+    },
+    {
       "name": "clockwise",
       "label": "Reverse Rotation Direction",
       "description": "Turn this on if the reconstruction comes out mirrored.",
