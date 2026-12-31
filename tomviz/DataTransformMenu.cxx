@@ -272,6 +272,8 @@ void DataTransformMenu::buildSegmentation()
   // === Thresholding submenu ===
   QMenu* thresholding = menu->addMenu("Thresholding");
   auto binaryThresholdAction = thresholding->addAction("Binary Threshold");
+  auto hysteresisThresholdAction =
+    thresholding->addAction("Hysteresis Threshold");
   auto otsuMultipleThresholdAction =
     thresholding->addAction("Otsu Multiple Threshold");
   auto connectedComponentsAction =
@@ -315,6 +317,10 @@ void DataTransformMenu::buildSegmentation()
   new AddPythonTransformReaction(binaryThresholdAction, "Binary Threshold",
                                  readInPythonScript("BinaryThreshold"),
                                  readInJSONDescription("BinaryThreshold"));
+  new AddPythonTransformReaction(
+    hysteresisThresholdAction, "Hysteresis Threshold",
+    readInPythonScript("HysteresisThreshold"),
+    readInJSONDescription("HysteresisThreshold"));
   new AddPythonTransformReaction(
     otsuMultipleThresholdAction, "Otsu Multiple Threshold",
     readInPythonScript("OtsuMultipleThreshold"),
