@@ -1343,3 +1343,125 @@ def test_nxtomo_refuses_frames_in_missing_files(tmp_path: Path) -> None:
         g['sample/rotation_angle'] = [0.0, 1.0]
     with pytest.raises(ValueError, match='not next to it: raw.h5'):
         NXtomoReader().read(str(path))
+
+
+# ---------------------------------------------------------------------------
+# Fraunhofer EZRT volumes (.rek)
+# ---------------------------------------------------------------------------
+
+def _rek_file(path: Path, volume: npt.NDArray[np.generic], bits: int = 16,
+              voxel_size: float = 3.5, extra: bytes = b'') -> str:
+    """A .rek file holding volume, indexed (slice, row, column)."""
+    import struct
+
+    z, y, x = volume.shape
+    header = bytearray(2048)
+    struct.pack_into('<5H', header, 0, x, y, bits, z, 2048)
+    struct.pack_into('<2f', header, 584, voxel_size, voxel_size)
+    dtype = '<u2' if bits == 16 else '<f4'
+    path.write_bytes(bytes(header) + volume.astype(dtype).tobytes() + extra)
+    return str(path)
+
+
+def test_rek_reads_volume(tmp_path: Path) -> None:
+    from tomviz.io.formats.rek import RekReader
+
+    volume = np.arange(2 * 3 * 4, dtype=np.uint16).reshape(2, 3, 4)
+    result = RekReader().read(_rek_file(tmp_path / 'a.rek', volume))
+    data = _vtk_get_array(result)
+    # x along the columns, y along the rows, z through the slices
+    assert data.shape == (4, 3, 2) and data.dtype == np.uint16
+    assert data[1, 0, 1] == volume[1, 0, 1]
+    assert data[3, 2, 0] == volume[0, 2, 3]
+    assert result.GetSpacing() == pytest.approx((3.5, 3.5, 3.5))
+    assert _units(result) == ['um', 'um', 'um']
+    result = RekReader().read(_rek_file(tmp_path / 'f.rek', volume / 4, 32))
+    np.testing.assert_array_equal(_vtk_get_array(result), volume.T / 4)
+
+
+def test_rek_refuses_what_it_cannot_read(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from tomviz.io.formats.rek import RekReader
+
+    volume = np.zeros((2, 3, 4), dtype=np.uint16)
+    for name, bits, extra, message in (
+            ('byte.rek', 8, b'', '8 bits'),
+            ('long.rek', 32, b'\0', 'does not fill')):
+        path = _rek_file(tmp_path / name, volume, bits, extra=extra)
+        assert RekReader().read(path).GetNumberOfPoints() == 0
+        assert message in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------
+# VGStudio MAX volumes (.vgi)
+# ---------------------------------------------------------------------------
+
+_VGI = """{volume1}
+[representation]
+size = 4 3 2
+[file1]
+Mirror = %s
+ FileFormat = raw
+Size = 4 3 2
+Name = S:\\CT data\\scan.vol
+Datatype = %s
+BitsPerElement = %d
+{volumeprimitive1}
+[geometry]
+resolution = 0.05 0.05 0.05
+unit = mm
+"""
+
+
+def _vgi_file(folder: Path, volume: npt.NDArray[np.generic],
+              mirror: str = '0 0 0', datatype: str = 'unsigned integer',
+              bits: int = 16) -> str:
+    """A .vgi and its raw file holding volume, indexed (z, y, x)."""
+    (folder / 'scan.vol').write_bytes(volume.astype('<u2').tobytes())
+    (folder / 'scan.vgi').write_text(_VGI % (mirror, datatype, bits))
+    return str(folder / 'scan.vgi')
+
+
+def test_vgi_reads_raw_volume(tmp_path: Path) -> None:
+    from tomviz.io.formats.vgi import VgiReader
+
+    volume = np.arange(2 * 3 * 4, dtype=np.uint16).reshape(2, 3, 4)
+    result = VgiReader().read(_vgi_file(tmp_path, volume))
+    data = _vtk_get_array(result)
+    assert data.shape == (4, 3, 2) and data.dtype == np.uint16
+    np.testing.assert_array_equal(data, volume.T)
+    assert result.GetSpacing() == pytest.approx((0.05, 0.05, 0.05))
+    assert _units(result) == ['mm', 'mm', 'mm']
+    # Mirror reverses the flagged axes, as Waygate's datos|x writes it
+    result = VgiReader().read(_vgi_file(tmp_path, volume, '0 1 1'))
+    np.testing.assert_array_equal(_vtk_get_array(result),
+                                  volume.T[:, ::-1, ::-1])
+    result = VgiReader().read(_vgi_file(tmp_path, volume, '1 0 0'))
+    np.testing.assert_array_equal(_vtk_get_array(result), volume.T[::-1])
+
+
+def test_vgi_reads_header_and_encodings(tmp_path: Path) -> None:
+    from tomviz.io.formats.vgi import VgiReader
+
+    volume = np.arange(2 * 3 * 4, dtype=np.uint16).reshape(2, 3, 4)
+    path = Path(_vgi_file(tmp_path, volume))
+    text = path.read_text().replace('scan.vol', 'Prüfling.vol')
+    text = text.replace('[file1]', '[file1]\nSkipHeader = 10')
+    (tmp_path / 'Prüfling.vol').write_bytes(bytes(10) + volume.tobytes())
+    for encoding in ('latin-1', 'utf-8', 'utf-8-sig'):
+        path.write_text(text, encoding=encoding)
+        result = VgiReader().read(str(path))
+        np.testing.assert_array_equal(_vtk_get_array(result), volume.T)
+
+
+def test_vgi_refuses_what_it_cannot_read(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from tomviz.io.formats.vgi import VgiReader
+
+    volume = np.zeros((2, 3, 4), dtype=np.uint16)
+    path = _vgi_file(tmp_path, volume, datatype='float', bits=32)
+    assert VgiReader().read(path).GetNumberOfPoints() == 0
+    assert 'is not a 4 x 3 x 2 volume' in capsys.readouterr().out
+    path = _vgi_file(tmp_path, volume, datatype='complex')
+    assert VgiReader().read(path).GetNumberOfPoints() == 0
+    assert 'does not read' in capsys.readouterr().out

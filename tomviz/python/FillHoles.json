@@ -1,0 +1,38 @@
+{
+  "name": "FillHoles",
+  "label": "Fill Holes",
+  "description": "Fill the holes in the objects of a label map or mask: background voxels that an object encloses take its label.\n\nA hole is a connected part of the background (through faces) that cannot reach the volume's border without crossing an object it touches. Another object may sit inside the hole and keeps its label. With objects inside each other, a hole takes the label of the innermost one around it. A pocket that only two objects close off together belongs to neither, and a cavity open to the volume's border is not a hole.",
+  "externalCompatible": true,
+  "inputType": "LabelMap",
+  "outputType": "LabelMap",
+  "parameters": [
+    {
+      "name": "which",
+      "label": "Objects",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "All": "all"
+        },
+        {
+          "One Label": "one"
+        }
+      ]
+    },
+    {
+      "name": "object_label",
+      "label": "Object Label",
+      "description": "Fill only the holes whose innermost object has this label.",
+      "type": "int",
+      "default": 1,
+      "visible_if": "which == 'one'"
+    },
+    {
+      "name": "background_label",
+      "label": "Background Label",
+      "type": "int",
+      "default": 0
+    }
+  ]
+}
