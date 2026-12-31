@@ -5,9 +5,12 @@
 # It is released under the 3-Clause BSD License, see "LICENSE".
 ###############################################################################
 
+import numpy as np
+
 from tomviz._internal import in_application
 from tomviz._internal import with_dataset
 from tomviz._internal import with_vtk_dataobject
+from tomviz.internal_utils import get_coordinate_arrays
 
 # Dictionary mapping from ITK image type to Python numeric type.
 # Used for casting Python values to a suitable type for certain filters.
