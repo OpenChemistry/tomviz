@@ -550,6 +550,7 @@ set(python_files
   BinaryErode.py
   BinaryOpen.py
   BinaryClose.py
+  FillHoles.py
   DummyMolecule.py
   DeconvolutionDenoise.py
   SimilarityMetrics.py
@@ -658,6 +659,7 @@ set(json_files
   BinaryErode.json
   BinaryOpen.json
   BinaryClose.json
+  FillHoles.json
   DummyMolecule.json
   DeconvolutionDenoise.json
   SimilarityMetrics.json
