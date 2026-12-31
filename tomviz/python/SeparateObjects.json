@@ -1,0 +1,25 @@
+{
+  "name": "SeparateObjects",
+  "label": "Separate Objects",
+  "description": "Split touching objects at their necks, such as grains, particles or pores that a threshold leaves joined. Each voxel's distance to the background is computed, and a watershed divides that distance map into one region per maximum, so the cuts run through the narrowest parts. Neighboring regions are then joined unless the distance dips by more than the split depth below the lower maximum on the way from it to the other. The result is a label map with the objects numbered from 1.\n\nThe input may be a mask or a label map. Each label is split on its own, with every other label counting as background, so no object crosses a boundary between two labels. Distances follow the voxel size. Memory is about 35 bytes per voxel of the largest label's bounding box (the whole volume for a mask); a 256^3 mask with 40 % foreground in one network takes about 12 s. Each label is a pass of its own, so label maps with very many labels are slower than a mask.",
+  "externalCompatible": true,
+  "inputType": "LabelMap",
+  "outputType": "LabelMap",
+  "parameters": [
+    {
+      "name": "depth",
+      "label": "Split Depth (voxels)",
+      "description": "How far the distance map must dip between two maxima to split them (a dip of exactly this much does not), in units of the smallest voxel size. Smaller values split more, and objects less than about 10 voxels across may need 1 or less; noise on the objects' surfaces can call for a larger value.",
+      "type": "double",
+      "default": 2.0,
+      "minimum": 0.01,
+      "maximum": 1000.0
+    },
+    {
+      "name": "background_label",
+      "label": "Background Label",
+      "type": "int",
+      "default": 0
+    }
+  ]
+}
