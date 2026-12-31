@@ -1318,6 +1318,20 @@ def test_vgi_reads_raw_volume(tmp_path: Path) -> None:
     np.testing.assert_array_equal(_vtk_get_array(result), volume.T[::-1])
 
 
+def test_vgi_reads_header_and_encodings(tmp_path: Path) -> None:
+    from tomviz.io.formats.vgi import VgiReader
+
+    volume = np.arange(2 * 3 * 4, dtype=np.uint16).reshape(2, 3, 4)
+    path = Path(_vgi_file(tmp_path, volume))
+    text = path.read_text().replace('scan.vol', 'Prüfling.vol')
+    text = text.replace('[file1]', '[file1]\nSkipHeader = 10')
+    (tmp_path / 'Prüfling.vol').write_bytes(bytes(10) + volume.tobytes())
+    for encoding in ('latin-1', 'utf-8', 'utf-8-sig'):
+        path.write_text(text, encoding=encoding)
+        result = VgiReader().read(str(path))
+        np.testing.assert_array_equal(_vtk_get_array(result), volume.T)
+
+
 def test_vgi_refuses_what_it_cannot_read(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     from tomviz.io.formats.vgi import VgiReader

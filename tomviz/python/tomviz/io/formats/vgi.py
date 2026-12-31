@@ -13,8 +13,8 @@
 # * {volume1} [file1]: Name (the raw file, often an absolute Windows
 #   path: it is looked for next to the .vgi), FileFormat raw, Size
 #   (x y z), Datatype ("unsigned integer", "signed integer", "float")
-#   and BitsPerElement. The raw file is headerless, little endian, x
-#   fastest.
+#   and BitsPerElement. The raw file is little endian, x fastest, after
+#   SkipHeader bytes (none if it is not given).
 # * Mirror (x y z flags) in [file1]: each set flag reverses that axis of
 #   the file. Checked on a Waygate scan on Zenodo (20324596, CC-BY-4.0)
 #   with Mirror = 0 1 1, against the surface model published with it,
@@ -89,9 +89,17 @@ def _voxel_size(sections: dict[tuple[str, str], dict[str, str]]
     return None
 
 
+def _decode(data: bytes) -> str:
+    # Some files are UTF-8, and others use the Windows encoding
+    try:
+        return data.decode('utf-8-sig')
+    except UnicodeDecodeError:
+        return data.decode('latin-1')
+
+
 def _read(path: str) -> vtkImageData:
-    with open(path, encoding='latin-1') as f:
-        sections = _parse(f.read())
+    with open(path, 'rb') as f:
+        sections = _parse(_decode(f.read()))
     file1 = sections.get(('volume1', 'file1'))
     if file1 is None:
         return _refuse('it has no {volume1} [file1] section')
@@ -112,6 +120,11 @@ def _read(path: str) -> vtkImageData:
     if mirror is None or any(m not in (0, 1) for m in mirror):
         return _refuse(f'its Mirror value ({file1.get("mirror")}) is not '
                        'three flags')
+    skip = _numbers(file1.get('skipheader', '0'), 1)
+    if skip is None or skip[0] < 0 or skip[0] % 1:
+        return _refuse(f'its SkipHeader value ({file1.get("skipheader")}) '
+                       'is not a number of bytes')
+    offset = int(skip[0])
 
     # The raw file next to the .vgi, whatever folder Name gives
     name = file1.get('name', '').strip('"')
@@ -121,11 +134,12 @@ def _read(path: str) -> vtkImageData:
                        'next to it')
     dtype = np.dtype(dtype)
     count = x * y * z
-    if os.path.getsize(raw) != count * dtype.itemsize:
+    if os.path.getsize(raw) != offset + count * dtype.itemsize:
         return _refuse(f'{os.path.basename(raw)} is not a {x} x {y} x {z} '
-                       f'volume of {dtype.itemsize}-byte voxels')
+                       f'volume of {dtype.itemsize}-byte voxels after a '
+                       f'{offset} byte header')
 
-    volume = np.fromfile(raw, dtype, count)
+    volume = np.fromfile(raw, dtype, count, offset=offset)
     volume = volume.astype(dtype.newbyteorder('='), copy=False)
     # Reversed in place along the axes Mirror flags, one slice at a time,
     # so that the volume is held once
