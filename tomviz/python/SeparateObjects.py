@@ -191,7 +191,9 @@ def separate_objects(labels: np.ndarray, depth: float = 2.0,
         count += int(objects.max())
         if progress is not None:
             progress(k / len(boxes))
-    return result
+    # The smallest type that fits, as in Connected Components. Label Object
+    # Attributes cannot read 32-bit labels.
+    return result.astype(np.min_scalar_type(count), copy=False)
 
 
 class SeparateObjects(tomviz.operators.CancelableOperator):
