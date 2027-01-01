@@ -1,0 +1,23 @@
+{
+  "name": "DegreeOfAnisotropy",
+  "label": "Degree of Anisotropy",
+  "description": "Measure how strongly a structure is oriented, by the mean intercept length (MIL): the length of test lines in a direction over the number of times they cross the surface between the voxels at or above the threshold and those below. As in BoneJ's Anisotropy, an ellipsoid is fitted to the MIL in 2000 directions, and the degree of anisotropy is DA = 1 - (shortest radius / longest radius)^2: 0 for an isotropic structure, towards 1 for a strongly oriented one.\n\nThe table gives DA, the ellipsoid's radii (the MIL along its axes, in the units of the voxel size) and the directions of the longest and the shortest (with their largest component positive). For plates the shortest is their normal; for rods the longest is their axis. Plates through the whole volume give DA 1, an unbounded (inf) longest and middle MIL, and no longest direction.\n\nThe MIL is computed exactly from the marching cubes surface instead of by sampling lines, so it has no sampling noise and needs no settings. Compared with BoneJ: DA is the same on isotropic structures; on strongly oriented ones BoneJ, which samples lines voxel by voxel, reports a few hundredths less (0.70 against 0.73 on one test structure) and moves towards this value as the resolution rises. The radii come out 5 to 15 % longer than BoneJ's. Plates through the volume give BoneJ about 0.99. This uses the voxel size, where BoneJ assumes cubic voxels.\n\nCells with a NaN voxel are left out, so NaN can mark the outside of the region of interest. A small sample of an isotropic structure is a little anisotropic by chance (about 0.1 for 64^3 voxels of blobs 8 voxels across): compare DA with that of a reference volume of similar size.",
+  "externalCompatible": false,
+  "results": [
+    {
+      "name": "anisotropy",
+      "label": "Anisotropy",
+      "type": "table"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "threshold",
+      "label": "Threshold",
+      "type": "double",
+      "default": 0.5,
+      "precision": 4
+    }
+  ],
+  "inputType": "ImageData"
+}

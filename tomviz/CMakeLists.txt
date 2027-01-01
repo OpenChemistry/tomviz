@@ -630,6 +630,7 @@ set(python_files
   WienerFilter.py
   TV_Filter.py
   PoreSizeDistribution.py
+  DegreeOfAnisotropy.py
   Tortuosity.py
   PowerSpectrumDensity.py
   FourierShellCorrelation.py
@@ -714,6 +715,7 @@ set(json_files
   WienerFilter.json
   TV_Filter.json
   PoreSizeDistribution.json
+  DegreeOfAnisotropy.json
   Tortuosity.json
   PowerSpectrumDensity.json
   FourierShellCorrelation.json
