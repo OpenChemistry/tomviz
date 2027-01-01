@@ -1,0 +1,45 @@
+{
+  "name": "LocalThickness",
+  "label": "Local Thickness",
+  "description": "Thickness map of a structure: every voxel gets the diameter of the largest ball that contains it and fits inside the structure (Hildebrand and Ruegsegger, 1997), in the units of the voxel size. Run it on a label map from a threshold or segmentation, or on a volume with a threshold. Measure pores with Phase set to below the threshold. Needs cubic voxels. Crop the volume to the sample first, so that the air around it is not measured as pores. The edges of the volume do not count as surfaces of the structure, and missing values (NaN) count as outside it. Thicknesses follow the voxel grid: a plate 9 or 10 voxels thick measures 10, and 1 voxel thick measures 2.",
+  "externalCompatible": false,
+  "children": [
+    {
+      "name": "thickness_map",
+      "label": "Thickness Map",
+      "type": "reconstruction"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "threshold",
+      "label": "Threshold",
+      "description": "Voxels at or above this value form the structure (0.5 suits a label map of 0 and 1).",
+      "type": "double",
+      "default": 0.5
+    },
+    {
+      "name": "phase",
+      "label": "Phase",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "At or above the threshold": "above"
+        },
+        {
+          "Below the threshold (pores)": "below"
+        }
+      ]
+    }
+  ],
+  "results": [
+    {
+      "name": "thickness",
+      "label": "Thickness",
+      "type": "table"
+    }
+  ],
+  "inputType": "ImageData",
+  "outputType": "Volume"
+}
