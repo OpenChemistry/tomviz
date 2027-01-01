@@ -1,0 +1,88 @@
+{
+  "name": "Porosity",
+  "label": "Open and Closed Porosity",
+  "description": "Split the pore space into open pores, which reach the chosen faces of the volume, and closed pores, which do not, and measure the porosity.\n\nPores are connected through voxel faces. NaN voxels are outside the sample: with Any Face chosen, a pore next to them is open too. Air around the sample counts as pores, so crop it away or set it to NaN first.\n\nThe result is a label map (0 solid, 1 open pore, 2 closed pore, 3 outside), a table and a porosity profile along an axis. As in Bruker's CT-Analyser, total and open porosity are shares of the whole volume, and closed porosity is the share of closed pores in the solid and closed pores together. The table also gives the number of closed pores, and whether the pore space percolates (one pore reaches both faces) along x, y and z.",
+  "externalCompatible": false,
+  "children": [
+    {
+      "name": "pores",
+      "label": "Pores",
+      "type": "label_map"
+    }
+  ],
+  "results": [
+    {
+      "name": "porosity",
+      "label": "Porosity",
+      "type": "table"
+    },
+    {
+      "name": "porosity_profile",
+      "label": "Porosity Profile",
+      "type": "table"
+    }
+  ],
+  "inputType": "ImageData",
+  "outputType": "LabelMap",
+  "parameters": [
+    {
+      "name": "threshold",
+      "label": "Threshold",
+      "type": "double",
+      "default": 0.5,
+      "precision": 4
+    },
+    {
+      "name": "phase",
+      "label": "Pores",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Below the threshold": "below"
+        },
+        {
+          "At or above the threshold": "above"
+        }
+      ]
+    },
+    {
+      "name": "open_to",
+      "label": "Open To",
+      "description": "Which faces of the volume make a pore open. With Any Face, NaN voxels count as outside too.",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Any Face": "any"
+        },
+        {
+          "The X Faces": "x"
+        },
+        {
+          "The Y Faces": "y"
+        },
+        {
+          "The Z Faces": "z"
+        }
+      ]
+    },
+    {
+      "name": "profile_axis",
+      "label": "Profile Along",
+      "type": "enumeration",
+      "default": 2,
+      "options": [
+        {
+          "X": "x"
+        },
+        {
+          "Y": "y"
+        },
+        {
+          "Z": "z"
+        }
+      ]
+    }
+  ]
+}
