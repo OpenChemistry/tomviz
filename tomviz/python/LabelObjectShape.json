@@ -1,0 +1,26 @@
+{
+  "name": "LabelObjectShape",
+  "label": "Label Object Shape",
+  "description": "Measure the size and shape of every labelled object, for example the output of Connected Components, in the units of the voxel size.\n\nThe table has one row per label: volume; surface area; equivalent diameter (of the ball with the same volume); sphericity (the surface area of that ball over the object's, 1 for a ball); the full lengths of the axes of the ellipsoid with the same second moments; the centroid; and whether the object touches the volume's border (its size and shape are then cut off).\n\nSurface area is estimated with Crofton's formula over 13 directions, as in MorphoLibJ. Voxels need not be cubic. On cubic voxels, balls come out within 0.5 % from a radius of 10 voxels; on voxels up to 3 times longer one way, within 2 % from a radius of 10 of the longest side. Flat faces along the axes come out 10 to 15 % low.\n\nLabels must be below 16777216 (2^24), which the table can hold exactly.",
+  "externalCompatible": false,
+  "inputType": "LabelMap",
+  "outputType": "LabelMap",
+  "results": [
+    {
+      "name": "shapes",
+      "label": "Object Shapes",
+      "type": "table"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "max_threads",
+      "label": "Maximum Threads",
+      "description": "CPU threads to use at most.",
+      "type": "int",
+      "default": 8,
+      "minimum": 1,
+      "maximum": 1024
+    }
+  ]
+}

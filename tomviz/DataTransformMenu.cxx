@@ -295,6 +295,8 @@ void DataTransformMenu::buildSegmentation()
   QMenu* labelAnalysis = menu->addMenu("Label Analysis");
   auto labelObjectAttributesAction =
     labelAnalysis->addAction("Label Object Attributes");
+  auto labelObjectShapeAction =
+    labelAnalysis->addAction("Label Object Shape");
   auto labelObjectPrincipalAxesAction =
     labelAnalysis->addAction("Label Object Principal Axes");
   auto distanceFromAxisAction =
@@ -360,6 +362,10 @@ void DataTransformMenu::buildSegmentation()
     labelObjectAttributesAction, "Label Object Attributes",
     readInPythonScript("LabelObjectAttributes"),
     readInJSONDescription("LabelObjectAttributes"));
+  new AddPythonTransformReaction(
+    labelObjectShapeAction, "Label Object Shape",
+    readInPythonScript("LabelObjectShape"),
+    readInJSONDescription("LabelObjectShape"));
   new AddPythonTransformReaction(
     labelObjectPrincipalAxesAction, "Label Object Principal Axes",
     readInPythonScript("LabelObjectPrincipalAxes"),
