@@ -1,0 +1,37 @@
+{
+  "name": "StructureMorphometry",
+  "label": "Structure Morphometry",
+  "description": "Measure the volume fraction, surface and connectivity of one phase, as reported for bone, foams, lattices and scaffolds. The table gives, in the units of the voxel size:\n\n- the total volume, the phase's volume and its volume fraction (BV/TV);\n- the phase's surface, by marching cubes on the voxels, without the faces where the volume cuts it, and its ratio to the volume (BS/BV). On voxels, marching cubes overestimates a smooth surface: by about 9 % on average with cubic voxels, up to about 13 % for some orientations and more with non-cubic voxels, while objects only a few voxels across can come out lower;\n- the Euler characteristic of the phase (26-connected, with a 6-connected background), its contribution to the Euler characteristic of what the volume was cut from (Odgaard and Gundersen, Bone 14:173, 1993), the connectivity (1 minus that contribution) and the connectivity density (Conn.D), as BoneJ's Connectivity gives them.\n\nNaN voxels are in neither phase but count in the total volume. With no voxels in the phase, the connectivity is NaN. Crop the volume to the region of interest first: the measures cover the whole volume. Connectivity assumes one connected piece of the phase and of its background; remove small pieces and fill holes first, as BoneJ asks.",
+  "externalCompatible": false,
+  "results": [
+    {
+      "name": "morphometry",
+      "label": "Morphometry",
+      "type": "table"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "threshold",
+      "label": "Threshold",
+      "type": "double",
+      "default": 0.5,
+      "precision": 4
+    },
+    {
+      "name": "phase",
+      "label": "Phase",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "At or above the threshold": "above"
+        },
+        {
+          "Below the threshold": "below"
+        }
+      ]
+    }
+  ],
+  "inputType": "ImageData"
+}
